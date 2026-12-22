@@ -77,6 +77,8 @@ final class AppState: ObservableObject {
     private var slateWatch: Task<Void, Never>?
     /// TitanDeck Host on the PC: pairing, PC health, files both ways (M18).
     let host: HostStore
+    /// The ways a keypad line gets to the desk: tested and chosen on the Host (0.21+).
+    let deskRoutes: DeskRoutesStore
     /// What's typed on the deck keypad, shown under the remote desktop.
     let keypad: KeypadReadoutStore
     /// Titan's UI WebAPI: follows the desk's selection, and takes the deck's
@@ -131,6 +133,7 @@ final class AppState: ObservableObject {
         let hostStore = HostStore()
         self.host = hostStore
         slates = SlateStore(client: { [weak hostStore] in hostStore?.client })
+        deskRoutes = DeskRoutesStore(client: { [weak hostStore] in hostStore?.client })
         keypad = KeypadReadoutStore()
         fxLibrary = FXLibraryStore()
         let titan = TitanClient(host: host, port: viaHost ? TitanEndpoints.viaHostPort : TitanEndpoints.defaultPort)

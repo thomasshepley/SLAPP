@@ -62,6 +62,9 @@ builder.Services.AddHostedService(services => services.GetRequiredService<SlateS
 builder.Services.AddSingleton<CitpService>();
 builder.Services.AddSingleton<TitanActions>();
 builder.Services.AddSingleton<PrismMediaFinder>();
+builder.Services.AddSingleton<SacnKeySender>();
+builder.Services.AddHostedService(services => services.GetRequiredService<SacnKeySender>());
+builder.Services.AddSingleton<DeskRouteService>();
 builder.Services.AddHostedService(services => services.GetRequiredService<CitpService>());
 
 var app = builder.Build();
@@ -208,28 +211,51 @@ network.MapPost("/levels/forget", (LevelService levels) =>
 // The show's patch from Titan's patch report, for finding a fixture's intensity channel.
 network.MapGet("/patch", (PatchReader patch) => patch.Status());
 
-// The deck's keypad typed on the PC, so it lands on the desk's own command line
-// (Titan 19's WebAPI is a separate user). Keypad keys only; the Host window types them.
-network.MapPost("/desk/keys", async (DeskKeysRequest request, DeskTypeQueue queue, TitanLog log, HttpContext http) =>
+// The deck's keypad on the desk's own command line (Titan 19's WebAPI is a
+// separate user). Keypad keys only, typed by the Host window unless another
+// way has been tested and chosen (Host 0.21).
+network.MapPost("/desk/keys", async (DeskKeysRequest request, DeskRouteService routes, TitanLog log, HttpContext http) =>
 {
     if (DeskKeys.Problem(request.Keys) is { } problem) return Results.BadRequest(new { error = problem });
-    if (!queue.WindowListening)
-        return Results.Json(new { error = "TitanDeck Host's window isn't running on the PC, so it can't type on the desk. Open TitanDeck Host there." },
-            statusCode: StatusCodes.Status409Conflict);
-    if (!WindowsProbe.IsTitanRunning())
-        return Results.Json(new { error = "Titan isn't running, so the keypad isn't typed on the PC." }, statusCode: StatusCodes.Status409Conflict);
     // Host 0.19: the answer waits for the window to say what it did with the
     // line (typed whole, or why not), so the deck never shows "sent" for keys
     // that went nowhere.
     var started = DateTimeOffset.Now;
-    var result = await queue.Enqueue(request.Keys, cancel: http.RequestAborted);
+    var result = await routes.Send(request.Keys, http.RequestAborted);
     var took = (int)(DateTimeOffset.Now - started).TotalMilliseconds;
-    log.Add("Desk keys", http.Connection.RemoteIpAddress?.ToString() ?? "", "TYPE", string.Join(" ", request.Keys), "",
-        result.Typed ? 200 : 409, took, result.Typed ? "typed on the PC for Titan" : "NOT typed: " + result.Problem, null, !result.Typed, started);
+    var typing = result.Route == DeskRoute.Typing;
+    var note = (result.Typed ? typing ? "typed on the PC for Titan" : "sent as " + DeskRoutes.Name(result.Route)
+                             : (typing ? "NOT typed: " : $"NOT all sent as {DeskRoutes.Name(result.Route)}: ") + result.Problem)
+               + (result.Why is null ? "" : $" ({result.Why})");
+    log.Add("Desk keys", http.Connection.RemoteIpAddress?.ToString() ?? "", typing ? "TYPE" : "SEND", string.Join(" ", request.Keys), "",
+        result.Typed ? 200 : 409, took, note, null, !result.Typed, started);
     return result.Typed
-        ? Results.Ok(new DeskKeysResponse(request.Keys.Count, true))
-        : Results.Json(new { error = result.Problem }, statusCode: StatusCodes.Status409Conflict);
+        ? Results.Ok(new DeskKeysResponse(request.Keys.Count, true, DeskRoutes.Id(result.Route)))
+        : Results.Json(new { error = result.Problem + (result.Why is null ? "" : $" ({result.Why}.)") }, statusCode: StatusCodes.Status409Conflict);
 });
+
+// The ways in to the desk (Host 0.21): which there are, a self test of each
+// (Test mode: it changes the desk's selection), and which one is used.
+network.MapGet("/desk/routes", (DeskRouteService routes) => routes.Status());
+network.MapPost("/desk/routes/test", async (DeskRouteTestRequest request, DeskRouteService routes, HostModeStore mode, HttpContext http) =>
+{
+    if (mode.IsShow) return DeskTestShowMode();
+    if (DeskRoutes.Parse(request.Route) is not { } route || request.Fixture is <= 0 or > 99999)
+        return Results.BadRequest(new { error = "That isn't a way in and a fixture number." });
+    return RoutesAnswer(await routes.Test(route, request.Fixture, http.RequestAborted), routes);
+});
+network.MapPost("/desk/routes/choose", (DeskRouteChoiceRequest request, DeskRouteService routes) =>
+    DeskRoutes.Parse(request.Route) is { } route
+        ? RoutesAnswer(routes.Choose(route), routes)
+        : Results.BadRequest(new { error = "That isn't a way in." }));
+
+// Teaching Titan's Triggers window the keys, one at a time.
+network.MapPost("/desk/triggers/universe", (TriggerUniverseRequest request, DeskRouteService routes, HostModeStore mode) =>
+    mode.IsShow ? DeskTestShowMode() : RoutesAnswer(routes.SetUniverse(request.Universe), routes));
+network.MapPost("/desk/triggers/send", async (TriggerSendRequest request, DeskRouteService routes, HostModeStore mode, HttpContext http) =>
+    mode.IsShow ? DeskTestShowMode() : RoutesAnswer(await routes.SendForLearn(request.Key, http.RequestAborted), routes));
+network.MapPost("/desk/triggers/taught", (TriggerTaughtRequest request, DeskRouteService routes, HostModeStore mode) =>
+    mode.IsShow ? DeskTestShowMode() : RoutesAnswer(routes.SetTaught(request.Key, request.Taught), routes));
 
 // TitanDeck's cue fade and Clear keys, done here so a better way only needs a
 // Host update. Every call goes in the Titan log; the answer says what worked.
@@ -457,6 +483,15 @@ static IResult DmxLevels(int universe, int start, int count, DmxUniverses store,
 static IResult FxShowMode() => Results.Json(
     new { error = "FX is Test mode only for now: switch TitanDeck Host to Test mode to use it." },
     statusCode: StatusCodes.Status409Conflict);
+
+static IResult DeskTestShowMode() => Results.Json(
+    new { error = "Testing and teaching the ways in to the desk is Test mode only: switch TitanDeck Host to Test mode." },
+    statusCode: StatusCodes.Status409Conflict);
+
+/// The ways in as they are now, or why what was asked couldn't be done.
+static IResult RoutesAnswer(string? problem, DeskRouteService routes) => problem is null
+    ? Results.Ok(routes.Status())
+    : Results.Json(new { error = problem }, statusCode: StatusCodes.Status409Conflict);
 
 static StatusResponse Status(WindowsProbe probe, DeskLink desk, HostPaths paths, HostModeStore mode, ILogger log)
 {

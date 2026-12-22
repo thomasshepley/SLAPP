@@ -293,9 +293,21 @@ support posts):
   the deck's selection (`deck.restoreSelection`) and shows in
   `KeypadReadoutStore.problem` (`KeypadProblemChip`). `deskDisagrees` checks
   a typed selection against CITP, red only once CITP has confirmed one.
-  Never retype through RDP after a Host error. Quick Keys type
+  Never retype through RDP after a Host error (nor by another of the Host's
+  ways in, below). Quick Keys type
   "@ level Enter" (`deskLevelKeys`, `rampOnDesk`). Don't go back to sending
   single keys. FX and CCT stay on the WebAPI.
+- **Ways in to the desk (0.47, Host 0.21), NOT PROVEN ON A REAL TITAN:** the
+  Host can send the same whole lines as Titan's own keys instead of typing
+  (its WebAPI's InjectInput, or sACN through Titan's Triggers window: see
+  TitanDeckHost/CLAUDE.md). The iPad still only builds lines and posts them to
+  `/desk/keys`; the Host keeps the choice, typing by default. Settings > Desk,
+  Test mode only: `DeskRoutesSection` ("Find the best way in" tests each by
+  selecting a fixture and watching CITP; "Use This One") and `TeachTitanView`
+  (one key at a time for Titan's Learn). `Host/DeskRoutes` is the models and
+  words (pure, tested), `Host/DeskRoutesStore` asks the Host; 404 = an older
+  Host, which only types. The Triggers window's button names are from Titan's
+  manual, not seen on the desk.
 - **CLEAR is three steps (0.45.1, the user asked: "selection first"),
   `DeckFlow.clearStep`:** a typed line, then the selection (CITP clear of the
   desk's, or `clearSelection(everyUser:)`; levels stay), and only with

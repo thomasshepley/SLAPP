@@ -209,8 +209,12 @@ public sealed partial class TitanActions(TitanLog titanLog, CitpService citp)
     private async Task<double?> ReadSeconds(bool fadeOut, CancellationToken token) =>
         await Read(TitanRecipes.ReadFade(fadeOut), token) is { } text ? TitanRecipes.Seconds(text) : null;
 
-    private async Task<(int Status, string Body)> Send(TitanCall call, CancellationToken token)
+    /// <param name="limit">Shorter than the usual 3 s, for keys.</param>
+    /// <param name="logFine">False leaves calls Titan took out of the Titan log (a keypad line is dozens).</param>
+    private async Task<(int Status, string Body)> Send(TitanCall call, CancellationToken token, TimeSpan? limit = null, bool logFine = true)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (limit is { } most) timeout.CancelAfter(most);
         var watch = Stopwatch.StartNew();
         using var request = new HttpRequestMessage(new HttpMethod(call.Method), $"http://127.0.0.1:{TitanUiConfig.ApiPort}{call.PathAndQuery}");
         if (call.Body is not null) request.Content = new StringContent(call.Body, Encoding.UTF8, "application/json");
@@ -219,15 +223,15 @@ public sealed partial class TitanActions(TitanLog titanLog, CitpService citp)
         var query = question < 0 ? "" : Uri.UnescapeDataString(call.PathAndQuery[(question + 1)..]);
         try
         {
-            using var response = await Titan.SendAsync(request, token);
-            var bytes = await response.Content.ReadAsByteArrayAsync(token);
+            using var response = await Titan.SendAsync(request, timeout.Token);
+            var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
             var status = (int)response.StatusCode;
-            titanLog.Add(Who, "Host", call.Method, path, query + (call.Body is null ? "" : " " + call.Body), status,
+            if (logFine || !response.IsSuccessStatusCode) titanLog.Add(Who, "Host", call.Method, path, query + (call.Body is null ? "" : " " + call.Body), status,
                 (int)watch.ElapsedMilliseconds, DeskLink.AnswerNote(bytes, response.IsSuccessStatusCode), null,
                 !response.IsSuccessStatusCode, DateTimeOffset.Now);
             return (status, Encoding.UTF8.GetString(bytes).Trim());
         }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException && !token.IsCancellationRequested)
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException && !token.IsCancellationRequested)
         {
             titanLog.Add(Who, "Host", call.Method, path, query, 502, (int)watch.ElapsedMilliseconds,
                 "Titan's WebAPI isn't answering on " + TitanUiConfig.ApiPort, null, true, DateTimeOffset.Now);

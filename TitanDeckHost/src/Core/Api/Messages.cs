@@ -159,8 +159,39 @@ public sealed record CitpStatusDto(bool Enabled, bool Allowed, bool Running, int
 public sealed record DeskKeysRequest(IReadOnlyList<string> Keys);
 
 /// <summary>The answer to `POST /api/v1/desk/keys` (Host 0.19): how many keys,
-/// and `Confirmed` when the Host window reported it typed them all.</summary>
-public sealed record DeskKeysResponse(int Typed, bool Confirmed);
+/// and `Confirmed` when the Host window reported it typed them all. Route
+/// (Host 0.21) is the way they went, as in <see cref="DeskRoutesDto"/>.</summary>
+public sealed record DeskKeysResponse(int Typed, bool Confirmed, string? Route = null);
+
+/// <summary>A way in to the desk's command line. Id is "typing", "titanKeys" or
+/// "sacnKeys"; CanUse once its self test has worked on this PC; NotReady is
+/// what's to be done before it can be tested.</summary>
+public sealed record DeskRouteDto(string Id, string Name, bool CanUse, string? NotReady, TitanDeckHost.Core.Titan.RouteTestResult? Test);
+
+/// <summary>A desk key for Titan's Triggers window: its address on the triggers' universe, and whether Titan has been taught it.</summary>
+public sealed record TriggerKeyDto(string Key, string Label, int Address, bool Taught);
+
+/// <summary>`GET /api/v1/desk/routes` (Host 0.21), and the answer to everything
+/// under it: the ways in, which is used, and the sACN triggers. Fixture is the
+/// first in Titan's patch; CantWatch is why a test couldn't tell (no selection
+/// from the desk).</summary>
+public sealed record DeskRoutesDto(string Chosen, IReadOnlyList<DeskRouteDto> Routes, int Universe, IReadOnlyList<TriggerKeyDto> Keys,
+    int? Fixture, string? CantWatch);
+
+/// <summary>`POST /api/v1/desk/routes/test` (Test mode): select a fixture on the desk this way and watch for it.</summary>
+public sealed record DeskRouteTestRequest(string Route, int? Fixture);
+
+/// <summary>`POST /api/v1/desk/routes/choose`: use this way from now on.</summary>
+public sealed record DeskRouteChoiceRequest(string Route);
+
+/// <summary>`POST /api/v1/desk/triggers/universe` (Test mode): the sACN universe the key presses go on.</summary>
+public sealed record TriggerUniverseRequest(int Universe);
+
+/// <summary>`POST /api/v1/desk/triggers/send` (Test mode): one key's address, up and down once, for Titan's Learn.</summary>
+public sealed record TriggerSendRequest(string Key);
+
+/// <summary>`POST /api/v1/desk/triggers/taught` (Test mode): Titan has (or hasn't) a trigger for this key.</summary>
+public sealed record TriggerTaughtRequest(string Key, bool Taught);
 
 /// <summary>`GET /local/desk/jobs/wait`: a line for the Host window to type, whole.</summary>
 public sealed record DeskTypeJob(long Id, IReadOnlyList<string> Keys);

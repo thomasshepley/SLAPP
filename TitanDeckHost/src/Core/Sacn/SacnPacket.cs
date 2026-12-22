@@ -7,6 +7,7 @@ namespace TitanDeckHost.Core.Sacn;
 /// Reads sACN (ANSI E1.31) packets: the DMX levels Titan streams over the
 /// network, and the universe discovery list it may send. Only what the Host
 /// needs to know a fixture's live level; anything else comes back null.
+/// Also builds the data packets the Host presses Titan's keys with.
 /// </summary>
 public static class SacnPacket
 {
@@ -70,9 +71,10 @@ public static class SacnPacket
         return universes;
     }
 
-    /// <summary>An E1.31 data packet (start code 0). Only the tests send one: the Host just listens.</summary>
+    /// <summary>An E1.31 data packet (start code 0). The Host only sends its own
+    /// key presses (<see cref="SacnKeyStream"/>), never levels for lights.</summary>
     public static byte[] Build(int universe, ReadOnlySpan<byte> levels, byte sequence, Guid cid, string sourceName,
-        byte priority = 100)
+        byte priority = 100, bool terminated = false)
     {
         var slots = levels.Length > 512 ? levels[..512] : levels;
         var p = new byte[126 + slots.Length];
@@ -87,6 +89,7 @@ public static class SacnPacket
         name.AsSpan(0, Math.Min(name.Length, 63)).CopyTo(p.AsSpan(44));
         p[108] = priority;
         p[111] = sequence;
+        if (terminated) p[112] = 0x40;
         BinaryPrimitives.WriteUInt16BigEndian(p.AsSpan(113), (ushort)universe);
         BinaryPrimitives.WriteUInt16BigEndian(p.AsSpan(115), (ushort)(0x7000 | (p.Length - 115)));
         p[117] = 0x02;

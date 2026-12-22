@@ -7,6 +7,13 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.47.0 - 2026-12-22 - New ways in to the desk, to try
+
+- New in Settings > Desk (Test mode): Find the best way in. It tries each way of getting keypad lines to the desk by selecting a fixture, and tells you which ones really got there and how fast.
+- Use This One picks a way that worked. Typing stays as it is until you change it.
+- Teach Titan the keys: step by step help for Titan's Triggers window, one key at a time.
+- Needs TitanDeck Host 0.21. The two new ways are experimental and haven't been tried on a real Titan yet.
+
 ## 0.46.1 - 2026-11-17 - Apple Watch: cues, and it works without TitanDeck open on the iPhone
 
 - **New: cues on the Watch.** The Watch now opens on a list of cues: the ones on the deck's GO keys first, then Titan's other named playbacks. Tap one to fire it, swipe it left to release it. The Digital Crown scrolls the list. The numbered GO button is still there, a swipe to the side.
