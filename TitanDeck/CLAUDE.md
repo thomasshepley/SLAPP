@@ -32,13 +32,15 @@ briefly when they come up, and keep it conversational.
 - **Hard keys are Quickeys.** The console code keeps one Quickey ("TitanDeck key", note TitanDeck, first free from
   9001), sets its Code and presses it. A Quickey pressed directly is always one whole tap. The MA key has to
   stay down, so it's a second Quickey (code MA1) on an executor of a page of its own (both the first free from 9001),
-  held by pressing that executor. A Shift sent with `Keyboard()` does nothing on onPC.
+  held by pressing that executor. A Shift sent with `Keyboard()` worked on
+  one onPC run and not another (perhaps only with keyboard shortcuts on), so it isn't used.
 - **Found on the real onPC 2.5.1.1** (Windows): it runs Lua 5.5 (CI has 5.4: a loop variable can't be assigned to). A
   plain `socket.udp()` opens an IPv6 port there and never hears the app, so boot.lua uses `udp4()`. An OSC command of
   2000 bytes runs, one of 4000 silently doesn't. The mock has the first two quirks; keep adding them as they're found.
 - **Showfile Starter** (`MA/Starter/`, `Resources/MA3/starter.lua`): the app plans the rig (`RigPlan`), writes a recipe
   into starter-live.lua (over the link) or starter-plugin.lua (USB stick), and the console builds it as a long job
-  (`D.start`), which carries on if the iPad sleeps and tidies up when asked to stop. It saves under a new name before
+  (`D.start`; **not working on real onPC yet**: in a coroutine of our own `Cmd` fails and `ObjectList` is empty, and a
+  build over the link ended with onPC gone, so don't merge it like this), which carries on if the iPad sleeps and tidies up when asked to stop. It saves under a new name before
   adding anything and only uses free pool numbers. `starter-test.lua` tests it on the mock.
 - **Presses never arrive late.** `ConsolePress`: anything that has waited over a second is dropped and said so, except
   letting go. A device that goes quiet for 12 s has its held executors and MA key let go by the console.

@@ -390,9 +390,10 @@ function ops.tap(_, b)
 end
 
 -- The MA key is the only one that has to stay down for others to mean
--- something else. A Quickey pressed directly can't stay down, and onPC takes
--- no notice of a Shift sent to it, but a Quickey on an executor stays down for
--- as long as the executor does. So TitanDeck has a page of its own for it.
+-- something else. A Quickey pressed directly can't stay down, and a Shift sent
+-- to onPC has worked on one try and not on another (it may depend on its
+-- keyboard shortcuts being on), but a Quickey on an executor stays down for as
+-- long as the executor does. So TitanDeck has a page of its own for it.
 local function maDown() return try(function() return Root().MASTATE end) == true end
 local function maExecutor()
   local q, n = own('Quickey', MARK .. ' MA', 'TitanDeck MA')
