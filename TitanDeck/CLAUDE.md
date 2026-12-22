@@ -32,6 +32,10 @@ briefly when they come up, and keep it conversational.
 - **Hard keys are Quickeys.** The console code keeps one Quickey ("TitanDeck key", note TitanDeck, first free from
   9001), sets its Code and presses it. A Quickey pressed directly is always one whole tap. The MA key is the
   keyboard's left Shift.
+- **Showfile Starter** (`MA/Starter/`, `Resources/MA3/starter.lua`): the app plans the rig (`RigPlan`), writes a recipe
+  into starter-live.lua (over the link) or starter-plugin.lua (USB stick), and the console builds it as a long job
+  (`D.start`), which carries on if the iPad sleeps and tidies up when asked to stop. It saves under a new name before
+  adding anything and only uses free pool numbers. `starter-test.lua` tests it on the mock.
 - **Presses never arrive late.** `ConsolePress`: anything that has waited over a second is dropped and said so, except
   letting go. A device that goes quiet for 12 s has its held executors and MA key let go by the console.
 - **grandMA2** (`MA/MA2/`, never tried on a console): its web remote's websocket (`ws://host/?ma=1`), with telnet 30000

@@ -479,6 +479,23 @@ never talks to Titan. Needs the Host paired and Titan's sACN reaching the PC.
       point at a different console at the same address): refused until you
       Forget the Console's Certificate.
 
+## 6f. grandMA consoles (0.48, all of it **(unconfirmed)**)
+
+Use onPC, or a console away from a show, with a spare show loaded.
+
+- [ ] Settings > grandMA console: follow the steps, connect, and the Console tab says Connected.
+- [ ] Keys: `Fixture 1 At 50 Please` types on the console's command line and works. Oops, Esc and Clear too.
+- [ ] Store, then tap a free group in Pools: it's stored. Tap it again with nothing typed: it's selected.
+- [ ] MA key held with another key does the MA version.
+- [ ] Playbacks: Go+, a fader, and Flash held then let go.
+- [ ] Hold a Flash, turn the iPad's Wi-Fi off: the grandMA3 lets go within about 12 seconds.
+- [ ] Encoders: change bank and page, turn one, turn one with Fine on.
+- [ ] Load another show on the console: the app comes back by itself.
+- [ ] grandMA2 only: hold a Flash from the app and change page on the console itself. Does it stick on?
+- [ ] Showfile Starter, on a copy of your template: a small rig first. Read the log at the end and note every
+      line that says Problem.
+- [ ] The same rig as a plugin from a USB stick.
+
 ## 7. Soak log
 
 - [ ] Settings → **Soak test log** lists the drop-out you caused in step 6,

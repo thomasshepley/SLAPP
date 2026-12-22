@@ -159,22 +159,6 @@ check('and no timer is left running', #M.timers == 0, #M.timers)
 M.taken[8800] = true
 start(8800, 'abc123')
 check('it starts again, on the next free port', TD.live and TD.port == 8801 and TD.v == 0)
--- the iPad goes to sleep half way through a long job
-M.step(0.1)
-local ended
-TD.start('Long', function(wait) for _ = 1, 20 do wait(1) end ended = true return 'built' end)
-M.step(15)
-check('a long job outlives its device', TD.live and not ended)
-M.step(10)
-check('and then it stops', ended and TD.live == false)
-start(8801, 'abc123')
-local asked
-TD.job = nil
-TD.start('Tidy', function(wait) while not asked do wait(0.1) end return 'tidied' end)
-TD.job.ask = function() asked = true end
-send('stop', '')
-M.step(0.5)
-check('a job that tidies up is asked to stop', TD.job.finished and TD.job.result == 'tidied', TD.job.failed)
 -- loading a show can end the timers but leave the rest: start afresh
 M.timers = {}
 M.now = M.now + 10
@@ -182,5 +166,27 @@ local dead = TD
 M.taken[8800] = nil
 start(8800, 'abc123')
 check('a dead one is replaced', TD ~= dead and TD.port == 8800 and not M.taken[8801])
+-- the iPad goes to sleep half way through a long job
+local function fresh()
+  M.taken[TD.port] = nil
+  start(8800, 'abc123')
+  for i = 1, #parts do send('put', i .. ' ' .. #parts .. ' ' .. parts[i]) end
+  return send('run', #parts)
+end
+if TD.live then TD.close() end
+check('core again', fresh() == 'ok' and TD.start ~= nil)
+local ended
+TD.start('Long', function(wait) for _ = 1, 20 do wait(1) end ended = true return 'built' end)
+M.step(15)
+check('a long job outlives its device', TD.live and not ended)
+M.step(10)
+check('and then it stops', ended and TD.live == false)
+fresh()
+local asked
+TD.start('Tidy', function(wait) while not asked do wait(0.1) end return 'tidied' end)
+TD.job.ask = function() asked = true end
+send('stop', '')
+M.step(0.5)
+check('a job that tidies up is asked to stop', TD.job.finished and TD.job.result == 'tidied', TD.job.failed)
 print(passed .. ' passed, ' .. failed .. ' failed')
 os.exit(failed == 0)
