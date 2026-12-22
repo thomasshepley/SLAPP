@@ -1,0 +1,344 @@
+// Tests/StarterTests.swift
+import XCTest
+@testable import TitanDeck
+
+final class StarterTests: XCTestCase {
+    private var titanDeck: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    private func library() throws -> FixtureLibrary {
+        let data = try Data(contentsOf: titanDeck.appendingPathComponent("Resources/Companion/fixtures.json"))
+        return FixtureLibrary(fixtures: try JSONDecoder().decode([Fixture].self, from: data))
+    }
+
+    private func sources() throws -> StarterLua.Sources {
+        func read(_ name: String) throws -> String {
+            try String(contentsOf: titanDeck.appendingPathComponent("Resources/MA3/\(name).lua"), encoding: .utf8)
+        }
+        return StarterLua.Sources(starter: try read("starter"), live: try read("starter-live"), plugin: try read("starter-plugin"))
+    }
+
+    private func row(_ label: String, _ channels: Int, count: Int, id: Int, universe: Int = 1, address: Int? = nil) -> RigRow {
+        var row = RigRow(maker: "Robe", model: "MegaPointe", mode: "Mode 1", channels: channels, label: label)
+        row.count = count
+        row.firstID = id
+        row.universe = universe
+        row.address = address
+        return row
+    }
+
+    private func recipe(_ rows: [RigRow], universes: [RigUniverse] = []) -> ShowRecipe {
+        var recipe = ShowRecipe(name: "Test")
+        recipe.universes = universes
+        rows.forEach { recipe.add($0) }
+        return recipe
+    }
+
+    // MARK: Addresses
+
+    func testNoLightStraddlesTwoUniverses() {
+        let plan = RigPlan(recipe([row("Spots", 39, count: 30, id: 101)]))
+        XCTAssertEqual(plan.problems, [])
+        let units = plan.rows[0].units
+        XCTAssertEqual(units.count, 30)
+        // 13 lights of 39 channels fit in 512.
+        XCTAssertEqual(units[12].dmx, "1.469")
+        XCTAssertEqual(units[13].dmx, "2.001")
+        XCTAssertEqual(units[26].dmx, "3.001")
+        for unit in units { XCTAssertLessThanOrEqual(unit.address + 38, 512) }
+        XCTAssertEqual(plan.universes.map(\.number), [1, 2, 3])
+        XCTAssertEqual(plan.universes.map(\.channels), [507, 507, 156])
+        XCTAssertEqual(plan.universes.map(\.isNew), [false, true, true])
+    }
+
+    func testRowsShareAUniverseAndFillRoundFixedOnes() {
+        let plan = RigPlan(recipe([row("A", 100, count: 3, id: 101), row("B", 50, count: 2, id: 201, address: 101)]))
+        XCTAssertEqual(plan.problems, [])
+        XCTAssertEqual(plan.rows[1].units.map(\.dmx), ["1.101", "1.151"])
+        // A fits one before B, and the rest after.
+        XCTAssertEqual(plan.rows[0].units.map(\.dmx), ["1.001", "1.201", "1.301"])
+        XCTAssertEqual(plan.universes[0].channels, 400)
+        XCTAssertEqual(plan.universes[0].fixtures, 5)
+    }
+
+    func testFixedAddressesThatClashAreAProblem() {
+        let clash = RigPlan(recipe([row("A", 20, count: 2, id: 101, address: 1), row("B", 20, count: 1, id: 201, address: 30)]))
+        XCTAssertEqual(clash.problems.map(\.text), ["B 1 lands on another light at 1.030."])
+        XCTAssertFalse(clash.isReady)
+        let late = RigPlan(recipe([row("A", 39, count: 1, id: 101, address: 480)]))
+        XCTAssertEqual(late.problems.count, 1)
+        XCTAssertTrue(late.problems[0].text.contains("run past the end"))
+        // A fixed row that runs out of room carries on at the next universe.
+        let on = RigPlan(recipe([row("A", 200, count: 3, id: 101, address: 100)]))
+        XCTAssertEqual(on.problems, [])
+        XCTAssertEqual(on.rows[0].units.map(\.dmx), ["1.100", "1.300", "2.001"])
+    }
+
+    func testRunningOnSkipsUniversesOfTheOtherKind() {
+        let plan = RigPlan(recipe([row("Tubes", 200, count: 4, id: 101)], universes: [
+            RigUniverse(number: 1, link: .wireless, output: .artnet), RigUniverse(number: 2, link: .copper),
+        ]))
+        XCTAssertEqual(plan.rows[0].units.map(\.universe), [1, 1, 3, 3])
+        XCTAssertEqual(plan.universes.last?.settings.link, .wireless)
+        XCTAssertEqual(plan.universes.last?.settings.output, .artnet)
+        XCTAssertTrue(plan.advice.contains { $0.text.contains("2 transmitters") })
+    }
+
+    func testAddressesNeverOverlapWhateverTheMix() {
+        // A plain repeatable shuffle, so a failure can be run again.
+        var seed: UInt64 = 7
+        func roll(_ range: ClosedRange<Int>) -> Int {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return range.lowerBound + Int((seed >> 33) % UInt64(range.count))
+        }
+        for _ in 0 ..< 60 {
+            var made = ShowRecipe()
+            for i in 0 ..< roll(1 ... 9) {
+                made.add(row("R\(i)", roll(1 ... 512), count: roll(1 ... 25), id: made.nextID, universe: roll(1 ... 6)))
+            }
+            let plan = RigPlan(made)
+            XCTAssertEqual(plan.problems, [])
+            var used = Set<Int>()
+            for (row, planned) in zip(made.rows, plan.rows) {
+                XCTAssertEqual(planned.units.count, row.count)
+                for unit in planned.units {
+                    XCTAssertLessThanOrEqual(unit.address + row.channels - 1, 512)
+                    for slot in unit.address ..< unit.address + row.channels {
+                        XCTAssertTrue(used.insert(unit.universe * 1000 + slot).inserted, "\(unit.dmx) used twice")
+                    }
+                }
+            }
+        }
+    }
+
+    func testIDClashesAndSillyNumbers() {
+        let ids = RigPlan(recipe([row("A", 10, count: 5, id: 101), row("B", 10, count: 5, id: 104)]))
+        XCTAssertEqual(ids.problems.map(\.text), ["A and B both use fixture ID 104-105."])
+        for bad in [row("A", 0, count: 1, id: 1), row("A", 600, count: 1, id: 1), row("A", 10, count: 0, id: 1), row("A", 10, count: 1, id: 0),
+                    row("A", 10, count: 1, id: 1, universe: 2000), row("A", 10, count: 1, id: 1, address: 600)] {
+            XCTAssertEqual(RigPlan(recipe([bad])).problems.count, 1)
+        }
+        XCTAssertFalse(RigPlan(ShowRecipe()).isReady)
+    }
+
+    func testPlacesRunLeftToRightSeenFromTheFront() {
+        var line = row("A", 10, count: 3, id: 101)
+        line.width = 9
+        line.upstage = 4
+        let units = RigPlan(recipe([line])).rows[0].units
+        XCTAssertEqual(units.map(\.x), [-4.5, 0, 4.5])
+        XCTAssertEqual(units[0].y, 4)
+        XCTAssertEqual(RigPlan(recipe([row("A", 10, count: 1, id: 1)])).rows[0].units[0].x, 0)
+    }
+
+    func testAdvice() {
+        let copper = RigPlan(recipe([row("Pars", 8, count: 40, id: 101)]))
+        XCTAssertTrue(copper.advice.contains { $0.text.contains("32 at most") })
+        XCTAssertTrue(copper.isReady, "advice doesn't stop anything")
+        let wireless = RigPlan(recipe([row("Tubes", 20, count: 40, id: 101)], universes: [RigUniverse(number: 1, link: .wireless, output: .none)]))
+        XCTAssertFalse(wireless.advice.contains { $0.text.contains("32 at most") })
+        XCTAssertTrue(wireless.advice.contains { $0.text.contains("feed its transmitter") })
+        XCTAssertTrue(wireless.advice.contains { $0.text.contains("nearly full") })
+    }
+
+    func testUniversesGoingOutAsTheSameNumber() {
+        var two = RigUniverse(number: 2)
+        two.outputNumber = 1
+        let plan = RigPlan(recipe([row("A", 10, count: 1, id: 101)], universes: [RigUniverse(number: 1), two]))
+        XCTAssertEqual(plan.problems.map(\.text), ["Universes 1 and 2 both go out as sACN 1."])
+        XCTAssertEqual(RigUniverse(number: 5, output: .artnet).outputTitle, "Art-Net 4 (0:0:4)")
+        XCTAssertEqual(RigUniverse(number: 300, output: .artnet).outputTitle, "Art-Net 299 (1:2:11)")
+        XCTAssertEqual(RigUniverse(number: 5).outputTitle, "sACN 5")
+    }
+
+    // MARK: Recipes
+
+    func testNextID() {
+        var made = ShowRecipe()
+        XCTAssertEqual(made.nextID, 101)
+        made.add(row("A", 1, count: 12, id: 101))
+        XCTAssertEqual(made.nextID, 201)
+        made.add(row("B", 1, count: 100, id: 201))
+        XCTAssertEqual(made.nextID, 301)
+        made.add(row("C", 1, count: 101, id: 301))
+        XCTAssertEqual(made.nextID, 501)
+    }
+
+    func testRecipesSurviveSavingAndOlderFiles() throws {
+        var made = recipe([row("A", 10, count: 3, id: 101, address: 5)], universes: [RigUniverse(number: 1, name: "Floor", link: .wireless)])
+        made.parts.bitmaps = false
+        XCTAssertEqual(try JSONDecoder().decode(ShowRecipe.self, from: JSONEncoder().encode(made)), made)
+        let old = try JSONDecoder().decode(ShowRecipe.self, from: Data(#"{"name":"Old","rows":[{"model":"X","later":1}],"parts":{"patch":false}}"#.utf8))
+        XCTAssertEqual(old.name, "Old")
+        XCTAssertEqual(old.rows[0].count, 1)
+        XCTAssertFalse(old.parts.patch)
+        XCTAssertTrue(old.parts.effects)
+    }
+
+    func testConsoleName() {
+        XCTAssertEqual(ShowRecipe(name: "  Tour: \"26\" & more. ").consoleName, "Tour: 26 more")
+        XCTAssertEqual(ShowRecipe(name: String(repeating: "a", count: 50)).consoleName.count, 31)
+    }
+
+    @MainActor
+    func testStoreKeepsSeveralShows() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("starter-\(UUID().uuidString)/recipes.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let store = ShowRecipeStore(file: file)
+        store.add(ShowRecipe(name: "Tour"))
+        store.add(ShowRecipe(name: "Tour"))
+        XCTAssertEqual(store.recipes.map(\.name), ["Tour", "Tour 2"])
+        store.selected?.add(row("A", 10, count: 3, id: 101))
+        let again = ShowRecipeStore(file: file)
+        XCTAssertEqual(again.recipes, store.recipes)
+        XCTAssertEqual(again.selected?.fixtureCount, 3)
+        again.delete(again.recipes[1])
+        XCTAssertEqual(again.selected?.name, "Tour")
+        XCTAssertNil(again.problem)
+
+        try Data("not json".utf8).write(to: file)
+        let broken = ShowRecipeStore(file: file)
+        XCTAssertTrue(broken.recipes.isEmpty)
+        XCTAssertNotNil(broken.problem)
+        XCTAssertEqual(try Data(contentsOf: file.deletingPathExtension().appendingPathExtension("unreadable.json")), Data("not json".utf8))
+    }
+
+    // MARK: The library
+
+    func testEveryLibraryLightMakesARow() throws {
+        for fixture in try library().fixtures {
+            let row = FixtureCatalogue.row(fixture)
+            XCTAssertTrue((1 ... 512).contains(row.channels), fixture.name)
+            XCTAssertFalse(MAName.clean(row.label).isEmpty, fixture.name)
+            XCTAssertEqual(RigPlan(recipe([row])).problems, [], fixture.name)
+            let query = FixtureCatalogue.query(for: row)
+            XCTAssertFalse(FixtureCatalogue.loose(query.model).isEmpty, fixture.name)
+            XCTAssertTrue((query.maker + query.model + query.mode).allSatisfy { $0.isASCII || !$0.isLetter }, fixture.name)
+        }
+    }
+
+    func testNamesTheConsoleMightUse() {
+        XCTAssertEqual(FixtureCatalogue.loose("SkyPanel S60-C"), "skypanels60c")
+        XCTAssertEqual(FixtureCatalogue.ascii("Lumière"), "Lumiere")
+        XCTAssertTrue(FixtureCatalogue.names(maker: "ETC", model: "Source Four LED Series 3 (Lustr)").contains("Source Four LED Series 3"))
+        XCTAssertTrue(FixtureCatalogue.names(maker: "ARRI", model: "ARRI 650 Plus").contains("650 Plus"))
+    }
+
+    func testTungstenGoesOnADimmer() throws {
+        let light = try XCTUnwrap(try library().fixture(id: "fx-arri-650-plus"))
+        let query = FixtureCatalogue.query(for: FixtureCatalogue.row(light))
+        XCTAssertEqual(query.maker, "Generic")
+        XCTAssertEqual(query.model, "Dimmer")
+        XCTAssertEqual(query.channels, 1)
+    }
+
+    func testLabels() throws {
+        let library = try library()
+        XCTAssertEqual(FixtureCatalogue.label(for: try XCTUnwrap(library.fixture(id: "fx-martin-mac-aura-xb"))), "Wash")
+        XCTAssertEqual(FixtureCatalogue.label(for: try XCTUnwrap(library.fixture(id: "fx-astera-titan-tube"))), "Tubes")
+    }
+
+    func testExamplesAreReadyToBuild() throws {
+        let library = try library()
+        for example in StarterExample.allCases {
+            let made = example.recipe(from: library)
+            let plan = RigPlan(made)
+            XCTAssertGreaterThan(made.rows.count, 1, example.title)
+            XCTAssertTrue(plan.isReady, "\(example.title): \(plan.problems)")
+            XCTAssertFalse(plan.universes.contains(where: \.isNew), example.title)
+        }
+        XCTAssertTrue(StarterExample.film.recipe(from: library).universes.contains { $0.link == .wireless })
+    }
+
+    // MARK: Lua
+
+    func testNothingTypedCanEscapeAString() {
+        XCTAssertEqual(LuaValue.text("Spots 1").lua, "\"Spots 1\"")
+        XCTAssertEqual(LuaValue.text("a\"b\\c\nd]]").lua, #""a\034b\092c\010d\093\093""#)
+        XCTAssertEqual(LuaValue.text("é1").lua, #""\195\1691""#)
+        XCTAssertEqual(LuaValue.text("\0").lua, #""\000""#)
+        for text in ["\"..os.exit()..\"", "]==] os.exit()", "--[[", "🎭", "\r\n"] {
+            let lua = LuaValue.text(text).lua
+            XCTAssertTrue(lua.utf8.allSatisfy { (0x20 ... 0x7E).contains($0) })
+            XCTAssertFalse(lua.dropFirst().dropLast().contains("\""))
+        }
+    }
+
+    func testNumbersAndTables() {
+        XCTAssertEqual(LuaValue.number(1.5).lua, "1.5")
+        XCTAssertEqual(LuaValue.number(-4).lua, "-4")
+        XCTAssertEqual(LuaValue.number(.nan).lua, "0")
+        XCTAssertEqual(LuaValue.number(0.00001).lua, "0")
+        XCTAssertEqual(LuaValue.fields(["a": .whole(1), "end": .bool(true), "b": nil, "c d": .list([.text("x")])]).lua,
+                       #"{a=1,["end"]=true,["c d"]={"x"}}"#)
+    }
+
+    func testRecipeTable() throws {
+        var made = recipe([row("Spots", 39, count: 2, id: 101), row("Spots", 39, count: 1, id: 201)],
+                          universes: [RigUniverse(number: 1, name: "Truss", link: .wireless), RigUniverse(number: 9)])
+        made.parts = StarterParts()
+        made.sendsDMX = true
+        let lua = StarterLua.table(made).lua
+        XCTAssertTrue(lua.hasPrefix(#"{name="Test",prefix="",missing="stop",types={{maker="Robe",model="MegaPointe""#), lua)
+        XCTAssertEqual(lua.components(separatedBy: "maker=").count, 2, "one type for two rows of it")
+        XCTAssertTrue(lua.contains(#"{id=102,at="1.040",name="Spots 2",x=5,y=0,z=6}"#), lua)
+        XCTAssertTrue(lua.contains(#"universes={{n=1,name="Truss",link="wireless",out="sacn",to=1}}"#), "only the ones in use")
+        XCTAssertTrue(lua.contains("output={live=true}"))
+    }
+
+    func testChunksAreWhole() throws {
+        let sources = try sources()
+        var made = recipe([row("Spots", 39, count: 2, id: 101)])
+        // Something typed that looks like a place to fill in stays as typed.
+        made.name = "@STARTER@"
+        let live = StarterLua.live(made, sources: sources)
+        XCTAssertFalse(live.contains("\n--"))
+        XCTAssertFalse(live.contains("\n "))
+        XCTAssertEqual(live.components(separatedBy: "@STARTER@").count, 2)
+        XCTAssertFalse(live.contains("@RECIPE@"))
+        XCTAssertTrue(live.contains("D.start('\(StarterLua.jobName)'"))
+        XCTAssertTrue(live.utf8.allSatisfy { $0 == 10 || (0x20 ... 0x7E).contains($0) }, "plain letters only on the wire")
+        let plugin = StarterLua.plugin(made, sources: sources)
+        XCTAssertTrue(plugin.contains("local summary = \"2 Spots on universe 1.\""))
+        XCTAssertFalse(plugin.contains("@RECIPE@") || plugin.contains("@SUMMARY@"))
+    }
+
+    // MARK: The plugin
+
+    func testPluginFiles() throws {
+        var made = recipe([row("Spots", 39, count: 2, id: 101)])
+        made.name = "Bob's <Été> & 26"
+        let plugin = PluginExporter(recipe: made, sources: try sources())
+        XCTAssertEqual(plugin.xmlName, "titandeck_starter_bob_s_ete_26.xml")
+        XCTAssertTrue(plugin.xml.contains(#"FileName="titandeck_starter_bob_s_ete_26.lua""#))
+        XCTAssertTrue(plugin.xml.contains(#"Name="Starter Bob&apos;s &lt;Été&gt; 26""#), plugin.xml)
+        XCTAssertEqual(plugin.importCommand, #"Import Plugin Library "titandeck_starter_bob_s_ete_26.xml""#)
+
+        let stick = FileManager.default.temporaryDirectory.appendingPathComponent("stick-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: stick) }
+        let files = try plugin.write(toStick: stick)
+        XCTAssertEqual(files.map { $0.path.replacingOccurrences(of: stick.path + "/", with: "") },
+                       ["grandMA3/gma3_library/datapools/plugins/\(plugin.xmlName)", "grandMA3/gma3_library/datapools/plugins/\(plugin.luaName)"])
+        XCTAssertEqual(try String(contentsOf: files[1], encoding: .utf8), plugin.lua)
+        // Picking the grandMA3 folder itself does the same.
+        let inside = try plugin.write(toStick: stick.appendingPathComponent("grandMA3"))
+        XCTAssertEqual(inside.map(\.path), files.map(\.path))
+    }
+
+    /// Writes what the app would send, so Tools/ma3-test can build it on the
+    /// pretend console. Only when told where to.
+    func testWriteForLua() throws {
+        guard let folder = ProcessInfo.processInfo.environment["STARTER_OUT"] else { return }
+        let library = try library(), sources = try sources(), out = URL(fileURLWithPath: folder)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        for example in StarterExample.allCases {
+            let made = example.recipe(from: library)
+            try StarterLua.live(made, sources: sources).write(to: out.appendingPathComponent("\(example.rawValue)-live.lua"), atomically: true, encoding: .utf8)
+            try PluginExporter(recipe: made, sources: sources).write(to: out.appendingPathComponent(example.rawValue))
+        }
+        var odd = recipe([row("O\"Brien ]] \\ 🎭", 39, count: 2, id: 101)])
+        odd.name = "Odd \"names\" ]]"
+        try StarterLua.live(odd, sources: sources).write(to: out.appendingPathComponent("odd-live.lua"), atomically: true, encoding: .utf8)
+    }
+}

@@ -329,6 +329,22 @@ do -- as a plugin
   check('plugin: a second run says why not', boxes[5].title:find('stopped') and boxes[5].message:find('same name', 1, true), boxes[5].message)
 end
 
+-- What the app itself writes: run the Swift tests with STARTER_OUT=folder,
+-- then this with the same.
+local out = os.getenv('STARTER_OUT')
+if out then
+  for file in assert(io.popen('ls ' .. out .. '/*-live.lua')):lines() do
+    X.reset()
+    local D, clock = { c = {}, op = function() end, say = function() end, drop = function() end }, 0
+    assert(load(read('core.lua')))(D)
+    local h = assert(io.open(file))
+    assert(load(h:read('a')))(D)
+    h:close()
+    while D.job.co do clock = clock + 0.03 D.beat(clock) X.frame(0.03) end
+    print(file:match('[^/]+$'), D.job.result or 'stopped: ' .. tostring(D.job.failed))
+  end
+end
+
 if os.getenv('SHOW') then X.reset() go(recipe()) print(table.concat(logs, '\n')) end
 os.execute('rm -rf ' .. X.dir)
 print(passed .. ' passed, ' .. failed .. ' failed')
