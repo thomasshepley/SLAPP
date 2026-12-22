@@ -103,7 +103,10 @@ function Cmd(s)
   return 'OK'
 end
 CmdIndirect = Cmd
-function Keyboard(d, kind, key) M.ran[#M.ran + 1] = 'Keyboard ' .. kind .. ' ' .. key end
+function Keyboard(d, kind, key)
+  if kind == 'char' then M.line.cmdtext = M.line.cmdtext .. key return end
+  M.ran[#M.ran + 1] = 'Keyboard ' .. kind .. ' ' .. key
+end
 function Printf(s) M.printed[#M.printed + 1] = s end
 function Root() return M.root end
 function ShowData() return M.data end

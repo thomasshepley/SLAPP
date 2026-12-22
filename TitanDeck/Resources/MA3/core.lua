@@ -382,9 +382,16 @@ function ops.tap(_, b)
   if not kind then error('Not a pool object: ' .. b, 0) end
   local line = tostring(field(CmdObj(), 'cmdtext') or '')
   if not line:find('%S') then CmdIndirect(idle) return '' end
-  if not words[kind] then CmdIndirect(line .. ' ' .. kind .. ' ' .. n) return 'line' end
-  key(words[kind])
-  for c in n:gmatch('.') do key(c == '.' and 'DOT' or 'NUM' .. c) end
+  if words[kind] then
+    key(words[kind])
+    for c in n:gmatch('.') do key(c == '.' and 'DOT' or 'NUM' .. c) end
+  else
+    -- No key for it (MAtricks): typed instead. Running the whole line as a
+    -- command would leave what was waiting still waiting.
+    for c in (kind .. ' ' .. n):gmatch('.') do Keyboard(1, 'char', c) end
+    local now = tostring(field(CmdObj(), 'cmdtext') or '')
+    if not now:find(kind .. ' ' .. n, 1, true) then error('The console did not take \'' .. kind .. ' ' .. n .. '\' on its command line.', 0) end
+  end
   key('PLEASE')
   return ''
 end

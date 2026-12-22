@@ -88,6 +88,10 @@ check('a tap with nothing waiting', #M.keys == 0 and M.ran[1] == 'At Preset 4.12
 M.line.cmdtext = 'Store '
 send('tap', 'Preset 4.12|At Preset 4.12')
 check('a tap finishes the command', table.concat(M.keys, ' ') == 'PRESET NUM4 DOT NUM1 NUM2 PLEASE', table.concat(M.keys, ' '))
+M.keys = {}
+M.line.cmdtext = 'Store '
+k, v = send('tap', 'MAtricks 3|MAtricks 3')
+check('one without a key is typed', k == 'ok' and M.line.cmdtext == 'Store MAtricks 3' and table.concat(M.keys, ' ') == 'PLEASE', v)
 M.line.cmdtext = ''
 
 -- the MA key stays down, on a page of TitanDeck's own
