@@ -1,0 +1,152 @@
+-- lua5.4 run.lua, from this folder. Tests the console code against mock.lua.
+package.path = './?.lua;' .. package.path
+local M = require 'mock'
+local passed, failed = 0, 0
+local function check(name, ok, got)
+  if ok then passed = passed + 1 else failed = failed + 1 print('FAIL ' .. name .. (got ~= nil and (': ' .. tostring(got)) or '')) end
+end
+local function read(p) local f = assert(io.open('../../Resources/MA3/' .. p)) local s = f:read('a') f:close() return s end
+
+-- The loader exactly as MA3Loader.swift sends it.
+local function loader(port, token)
+  local out = {}
+  for l in read('boot.lua'):gmatch('[^\n]+') do
+    l = l:gsub('^%s+', '')
+    if l ~= '' and l:sub(1, 2) ~= '--' then out[#out + 1] = l end
+  end
+  return (table.concat(out, ' '):gsub('@PORT@', port):gsub('@TOKEN@', token))
+end
+local boot = loader('8800', 'abc123')
+check('loader has no double quotes', not boot:find('"', 1, true))
+check('loader is short enough for one command', #boot < 3600, #boot)
+assert(load(boot))()
+check('loader opens a port', TD and TD.live and TD.port == 8800)
+local old = TD
+assert(load(loader('8800', 'def456')))()
+check('a second device shares it', TD == old and TD.c.def456 and TD.c.abc123)
+
+local q = 0
+local function send(op, body, token, id)
+  q = q + 1
+  M.inbox[#M.inbox + 1] = { ('TD1 %s %s %s %s'):format(token or 'abc123', id or q, op, body or ''), '10.0.0.9', 5000 }
+  M.outbox = {}
+  M.step(0.031)
+  local parts, kind, count = {}, nil, nil
+  for _, m in ipairs(M.outbox) do
+    local mq, i, n, k, s = m[1]:match('^TD1 (%w+) (%d+) (%d+) (%w+) (.*)$')
+    if mq == tostring(id or q) then parts[tonumber(i)] = s kind = k count = tonumber(n) end
+  end
+  if not kind then return nil end
+  assert(#parts == count, 'a part is missing')
+  return kind, table.concat(parts)
+end
+local k, v = send('hi')
+check('hi', k == 'ok' and v == '0 8800', v)
+check('a stranger gets no answer', send('hi', '', 'nope') == nil)
+check('replies go back to the sender', (function() send('hi') return M.outbox[1][2] == '10.0.0.9' and M.outbox[1][3] == 5000 end)())
+
+-- core.lua in parts, as the app sends it, the last two out of order.
+local core, parts = read('core.lua'), {}
+for i = 1, #core, 1100 do parts[#parts + 1] = core:sub(i, i + 1099) end
+for i = 1, #parts - 2 do k, v = send('put', i .. ' ' .. #parts .. ' ' .. parts[i]) end
+check('put', k == 'ok')
+k, v = send('run', #parts)
+check('run says which part is missing', k == 'no' and v:find('part ' .. (#parts - 1)), v)
+for i = 1, #parts do send('put', i .. ' ' .. #parts .. ' ' .. parts[i]) end
+k, v = send('run', #parts)
+check('run', k == 'ok' and v == '1', v)
+k, v = send('hi')
+check('hi says the version', v == '1 8800', v)
+
+-- the same message twice (Wi-Fi lost the reply) runs once
+M.ran = {}
+send('cmd', 'Go+ Sequence 1', nil, 7001)
+k = send('cmd', 'Go+ Sequence 1', nil, 7001)
+check('a repeat runs once and is answered again', k == 'ok' and #M.ran == 1, #M.ran)
+
+-- keys
+M.ran, M.keys = {}, {}
+k, v = send('key', 'STORE')
+check('key', k == 'ok' and M.keys[1] == 'STORE' and M.ran[1] == 'Store Quickey 9001 /NoConfirmation', v)
+send('key', 'PLEASE') send('key', 'OOPS')
+check('one Quickey does every key', #M.quickeys._c == 1 and M.keys[2] == 'PLEASE' and M.keys[3] == 'OOPS')
+k, v = send('key', 'NOPE')
+check('a key the console lacks is said to be', k == 'no' and #M.keys == 3, v)
+k, v = send('key', 'x y')
+check('nonsense is refused', k == 'no')
+M.quickeys._c = { M.obj('Quickey', { no = 9001, name = 'Theirs', Note = 'mine' }) }
+TD.quickey = nil
+send('key', 'STORE')
+check("someone else's Quickey is left alone", M.quickeys._c[1].name == 'Theirs' and M.quickeys._c[2].no == 9002)
+
+-- executors, faders, encoders
+M.ran = {}
+send('press', '1.101') send('unpress', '1.101') send('fader', '1.101 55.5') send('fader', '1.101 Temp 140') send('bank', '2.1')
+check('executor commands', table.concat(M.ran, '|') ==
+  'Press Page 1.101|Unpress Page 1.101|FaderMaster Page 1.101 At 55.5|FaderTemp Page 1.101 At 100.0|Select EncoderBank 2.1', table.concat(M.ran, '|'))
+
+-- what it tells the app
+local seen
+local function watch(want, seconds)
+  send('want', want)
+  M.step(seconds)
+  seen = {}
+  local open = {}
+  for _, m in ipairs(M.outbox) do
+    local id, i, n, kind, s = m[1]:match('^TD1 (p%d+) (%d+) (%d+) (%w+) (.*)$')
+    if id then
+      open[id] = (open[id] or '') .. s
+      if i == n then seen[kind] = seen[kind] or {} table.insert(seen[kind], open[id]) end
+    end
+  end
+end
+watch('st en ex cu ms', 1)
+check('status', seen.st and seen.st[1]:find('"show":"Tour 26"', 1, true) and seen.st[1]:find('"highlight":true', 1, true)
+  and seen.st[1]:find('"blind":false', 1, true) and seen.st[1]:find('"solo":false', 1, true) and seen.st[1]:find('"version":"2.5.1.1"', 1, true), seen.st and seen.st[1])
+check('encoders', seen.en and seen.en[1]:find('"attribute":"Pan"', 1, true) and seen.en[1]:find('"value":52.2', 1, true)
+  and seen.en[1]:find('"label":"P"', 1, true) and seen.en[1]:find('"bank":2', 1, true), seen.en and seen.en[1])
+check('executors', seen.ex and seen.ex[1]:find('"colour":"FF8000"', 1, true) and seen.ex[1]:find('"level":80', 1, true)
+  and seen.ex[1]:find('"on":true', 1, true) and seen.ex[1]:find('\\"Act\\"', 1, true) and not seen.ex[1]:find('"n":102', 1, true), seen.ex and seen.ex[1])
+check('cues', seen.cu and seen.cu[1]:find('"n":1.5', 1, true) and seen.cu[1]:find('"now":true', 1, true), seen.cu and seen.cu[1])
+check('masters', seen.ms and seen.ms[1]:find('"grand"', 1, true), seen.ms and seen.ms[1])
+check('unchanged is sent once', #seen.st == 1, #seen.st)
+M.ran = {}
+send('turn', 'Pan 2') send('turn', 'Pan -1 fine') send('turn', 'Dimmer 3')
+check('encoder clicks', table.concat(M.ran, '|') == 'Attribute "Pan" At + 7.5000|Attribute "Pan" At - 0.3750|Attribute "Dimmer" At + 3.0000', table.concat(M.ran, '|'))
+M.line.cmdtext = 'Store Group '
+M.outbox = {} M.step(0.3)
+local got = false
+for _, m in ipairs(M.outbox) do if m[1]:find('"line":"Store Group "', 1, true) then got = true end end
+check('a change is sent at once', got)
+M.preset._p.class = 'ColorEditBar'
+watch('en', 0.6)
+check('another encoder page is said to be', seen.en and seen.en[1]:find('"why"', 1, true), seen.en and seen.en[1])
+M.preset._p.class = 'PresetBar'
+k, v = send('pool', 'Group')
+check('pool', k == 'ok' and v:find('"name":"Wash"', 1, true), v)
+k, v = send('pool', 'Nonsense')
+check('no such pool', k == 'no')
+
+-- long jobs, a slice at a time
+TD.start('Test', function(wait, note, log) for i = 1, 3 do note(i, 3, 'step ' .. i) log(i) wait(0.2) end return 'built' end)
+check('one job at a time', not pcall(TD.start, 'Other', function() end))
+watch('jb', 1.2)
+check('job progress', seen.jb and #seen.jb >= 3 and seen.jb[#seen.jb]:find('"finished":true', 1, true) and seen.jb[#seen.jb]:find('"result":"built"', 1, true), seen.jb and seen.jb[#seen.jb])
+TD.start('Bad', function() error('no such fixture', 0) end)
+M.step(0.1)
+check('a job that fails says why', TD.job.failed == 'no such fixture', TD.job.failed)
+
+-- letting go
+M.ran = {}
+send('press', '1.101') send('ma', '1')
+M.step(13)
+local all = table.concat(M.ran, '|')
+check('a device that goes quiet lets go', all:find('Unpress Page 1.101', 1, true) and all:find('Keyboard release LeftShift', 1, true), all)
+check('with nobody left it stops', TD.live == false and not M.taken[8800])
+M.step(30)
+check('and no timer is left running', #M.timers == 0, #M.timers)
+M.taken[8800] = true
+assert(load(boot))()
+check('it starts again, on the next free port', TD.live and TD.port == 8801 and TD.v == 0)
+print(passed .. ' passed, ' .. failed .. ' failed')
+os.exit(failed == 0)
