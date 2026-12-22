@@ -71,6 +71,18 @@ jobs:
             --title "FreeRDPKit $TAG" \
             --notes "Prebuilt FreeRDP + OpenSSL static libraries for TitanDeck (iPad + iOS Simulator). Built by CI from TitanDeck/FreeRDP. Not an app release."
 
+  console-code:
+    name: Console code (Lua)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: TitanDeck/Tools/ma3-test
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq lua5.4
+      - run: for t in run.lua *-test.lua; do [ -f "$t" ] && { echo "== $t"; lua5.4 "$t" || exit 1; }; done
+
   build-and-test:
     name: Build and test (iPad Simulator)
     needs: freerdp

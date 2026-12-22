@@ -17,6 +17,28 @@ The person you're working with is a lighting tech, not a full-time developer
 (basic-to-mid HTML/CSS/JS/PHP, new to Swift). Explain Swift and Xcode concepts
 briefly when they come up, and keep it conversational.
 
+## grandMA consoles (0.48)
+
+- **One contract, two consoles.** `MA/ConsoleModel.swift` has what a console says (`ConsoleEvent`) and what it can be
+  asked (`ConsoleRequest`); `MA3Link` and `MA2Link` each speak their console's language. `ConsoleStore` sits on top and
+  is all the views know. It never touches Titan, Deck or Remote.
+- **grandMA3 needs nothing installed.** `Resources/MA3/boot.lua` goes over the console's own OSC input in pieces
+  (`/cmd` with `Lua "..."`; needs Enable Input and a line with Receive Command = Yes), opens a UDP port on the console
+  (8800 to 8807), and everything after goes over that. `core.lua` follows over that port. `VERSION` in core.lua and
+  `MA3Wire.coreVersion` must match, and go up together with **every** change to core.lua, or a console that's already
+  running the old one keeps it.
+- **Rules for the console code** (it runs in a `Timer`, on the thread that draws the console's screens): never wait,
+  never loop unbounded, guard every read, `CmdIndirect` for anything that could open a question on screen. boot.lua may
+  not contain a double quote, a dollar sign or `]==]`.
+- **Hard keys are Quickeys.** The console code keeps one Quickey ("TitanDeck key", note TitanDeck, first free from
+  9001), sets its Code and presses it. A Quickey pressed directly is always one whole tap. The MA key is the
+  keyboard's left Shift.
+- **Presses never arrive late.** `ConsolePress`: anything that has waited over a second is dropped and said so, except
+  letting go. A device that goes quiet for 12 s has its held executors and MA key let go by the console.
+- Tests: `Tools/ma3-test/run.lua` (`lua5.4 run.lua` in that folder; also a CI job) runs the console code against
+  `mock.lua`. The mock proves logic, not the console.
+- MA's software, libraries, images and show files never go in this repo (it's public).
+
 ## Rule 1: never change project settings in Xcode's UI
 
 `TitanDeck.xcodeproj` is **generated** from `project.yml` by XcodeGen and is not
@@ -57,6 +79,8 @@ TitanDeck/
 │   │   ├── Calc/   Photometry, Dimming, Stops, PowerBudget, Cable, Flicker, Exposure, LetterIndex,
 │   │   │           ColourMaths, Sun - pure maths ported from lighting-companion/src/services/calc
 │   │   └── Views/  CompanionView (split view), fixture library/detail/compare, one view per tool
+│   ├── MA/         grandMA consoles (0.48): ConsoleModel + ConsoleKey (the contract), Console/ (store, tab, layouts),
+│   │               MA3/ (link to our code on the console), MA2/ (web remote link), Starter/ (Showfile Starter)
 │   ├── UniFi/      Wi-Fi tab (M17): UniFiModels (API shapes, channels, ChannelAdvisor - pure),
 │   │               UniFiConnection (login, cookies/CSRF, certificate trust on first use),
 │   │               UniFiStore, UniFiView, UniFiSetupView

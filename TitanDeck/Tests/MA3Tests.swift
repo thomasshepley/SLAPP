@@ -33,6 +33,14 @@ final class MA3Tests: XCTestCase {
         XCTAssertTrue(commands.last?.contains("8800,'abc'") ?? false)
     }
 
+    #if canImport(UIKit)
+    @MainActor
+    func testTheAppCarriesTheConsoleCode() {
+        XCTAssertTrue(MA3Link.lua("boot").contains("TD1"))
+        XCTAssertTrue(MA3Link.lua("core").contains("VERSION"))
+    }
+    #endif
+
     func testVersionsMatch() throws {
         XCTAssertTrue(try Self.lua("core").contains("local VERSION = \(MA3Wire.coreVersion)\n"))
     }

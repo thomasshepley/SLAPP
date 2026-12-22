@@ -6,7 +6,7 @@ conversational.
 
 | Folder | What | Status |
 | --- | --- | --- |
-| `TitanDeck/` | Native SwiftUI iPad app: Stream Deck -> Avolites Titan playbacks, plus an RDP view of the Titan PC | **Active**. Read `TitanDeck/CLAUDE.md` before working on it. |
+| `TitanDeck/` | Native SwiftUI iPad / iPhone app: works an Avolites Titan PC (deck keys, RDP view) and grandMA3 / grandMA2 consoles | **Active**. Read `TitanDeck/CLAUDE.md` before working on it. |
 | `TitanDeckHost/` | Windows companion for the Titan PC (.NET 8 service + tray app): keeps Remote Desktop / RDP Wrapper working, pairs with TitanDeck, files both ways | **Active**. Read `TitanDeckHost/CLAUDE.md` before working on it. |
 | `lighting-companion/` | Offline React/Vite PWA: fixture library, stops/photometry/power tools, showfile macro, plot tagging | **Sidelined**. Don't change it unless asked. It will be rebuilt into TitanDeck later. |
 
