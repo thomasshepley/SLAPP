@@ -156,7 +156,7 @@ def wait_ready(limit=1000):
         log("   top:", " | ".join(t for t, _, _ in top)[:400])
         if find(top, r"End ?User ?Licen"):
             # The owner of the repo has accepted this agreement and asked for it to be accepted here for them.
-            yes = find(top, r"^\W*I ?agree\W*$")
+            yes = find(top, r"^\W*[Il1|] ?agree\W*$")
             agreed += 1
             light = win.brightness(im, *yes) if yes else 0
             stage("licence agreement", tries=agreed, agree_at=yes, label_brightness=light)
