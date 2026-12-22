@@ -3,14 +3,10 @@
 04_socket
 06_td_boot
 12_td_live
-14_plugin
+13_starter
 20_osc
 30_timer
 40_playback
 45_recipes
-50_dmx
 60_web
 90_soak
-95_crash_a
-96_crash_b
-97_crash_c

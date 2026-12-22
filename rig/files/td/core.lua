@@ -500,19 +500,28 @@ end
 
 ------------------------------------------------------------------ long jobs
 
--- For work that takes a while (the Showfile Starter): fn runs as a coroutine,
--- a slice at a time. In it, wait(seconds) lets the console breathe and
--- note(done, of, text) tells the app how far it is. One at a time.
+-- For work that takes a while (the Showfile Starter): fn runs in a timer of
+-- its own, which the console lets pause. In it, wait(seconds) lets the console
+-- breathe and note(done, of, text) tells the app how far it is. One at a time.
+-- Never in a coroutine made here: after a pause in one of those, a command
+-- crashes onPC (2.5.1.1).
 function D.start(name, fn)
   if D.job and D.job.co then error(D.job.name .. ' is still running.', 0) end
-  local job = { name = name, at = 0, done = 0, of = 0, text = '', log = {} }
-  local function wait(s) coroutine.yield(s or 0) end
+  local job = { name = name, co = true, done = 0, of = 0, text = '', log = {} }
+  local function wait(s)
+    coroutine.yield(s or 0)
+    if job.stop then error('Stopped.', 0) end
+  end
   local function note(done, of, t)
     job.done, job.of, job.text = done or job.done, of or job.of, t or job.text
   end
   local function log(t) job.log[#job.log + 1] = tostring(t) end
-  job.co = coroutine.create(function() return fn(wait, note, log) end)
   D.job = job
+  Timer(function()
+    local ok, v = pcall(fn, wait, note, log)
+    job.co = nil
+    if ok then job.finished, job.result = true, v else job.failed = tostring(v) end
+  end, 0, 1)
 end
 function ops.stop()
   local job = D.job
@@ -521,15 +530,6 @@ function ops.stop()
   return ''
 end
 
-local function work(now)
-  local job = D.job
-  if not job or not job.co or now < job.at then return end
-  if job.stop then job.co, job.failed = nil, 'Stopped.' return end
-  local ok, v = coroutine.resume(job.co)
-  if not ok then job.co, job.failed = nil, tostring(v)
-  elseif coroutine.status(job.co) == 'dead' then job.co, job.finished, job.result = nil, true, v
-  else job.at = now + (tonumber(v) or 0) end
-end
 local function jobState()
   local job = D.job
   if not job then return {} end
@@ -566,7 +566,6 @@ local parts = {
 D.last = D.last or {}
 
 function D.beat(now)
-  work(now)
   -- The part most overdue, one per pass (33 passes a second), so a pass
   -- stays short however much is being watched.
   local due, late

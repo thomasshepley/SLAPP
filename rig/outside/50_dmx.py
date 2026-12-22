@@ -61,7 +61,7 @@ Cmd('Fixture 1 Thru 5 At 100')
 return {artnet = P.props(d.ArtNet), sacn = P.props(d.sACN)}
 """))
 time.sleep(1)
-print("dmx 1.201 and granted:", lua("local g = {} for i = 1, 10 do g[i] = tostring((ShowData().LivePatch.DmxUniverses[i]:Get('Granted', 1))) end return {v = tostring(GetDMXValue(201, 1)), granted = g}"))
+print("dmx 1.201 and granted:", lua("local g = {} for i = 1, 10 do g[i] = tostring((ShowData().LivePatch.DmxUniverses[i]:Get('Granted', 1))) end return {v = tostring((GetDMXValue(201, 1))), granted = g}"))
 for name, x in (("sACN", s), ("Art-Net", a)):
     x.settimeout(0.5)
     got, end = {}, time.time() + 4
