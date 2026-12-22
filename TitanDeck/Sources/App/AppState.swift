@@ -10,6 +10,7 @@ final class AppState: ObservableObject {
     enum Mode: Hashable {
         case remote
         case deck
+        case console
         case companion
         case network
         case slates
@@ -67,6 +68,8 @@ final class AppState: ObservableObject {
     let watch: WatchBridge
     /// Files queued for the PC (M16), through the Host or the shared folder.
     let fileDrop: FileDropStore
+    /// A grandMA3 or grandMA2 (the Console tab).
+    let console: ConsoleStore
     /// The show Wi-Fi from the UniFi console (M17).
     let unifi: UniFiStore
     /// The Slate Book, kept by TitanDeck Host from Titan's sACN.
@@ -125,6 +128,7 @@ final class AppState: ObservableObject {
         playbackState = PlaybackStatePoller()
         watch = WatchBridge.shared
         fileDrop = FileDropStore()
+        console = ConsoleStore()
         unifi = UniFiStore()
         let hostStore = HostStore()
         self.host = hostStore
@@ -330,13 +334,15 @@ final class AppState: ObservableObject {
         switch phase {
         case .background:
             wasBackgrounded = true
-            connectionLog.record(.app, .info, "Went to background - Stream Deck inactive")
+            console.background()
+            connectionLog.record(.app, .info, "Went to background")
             Log.deck("App went to background - Stream Deck keys are inactive until it returns")
         case .active:
             if wasBackgrounded {
                 wasBackgrounded = false
                 connectionLog.record(.app, .info, "Back in foreground")
             }
+            console.foreground()
             UIApplication.shared.isIdleTimerDisabled = true
             localNetwork.check()
         default:

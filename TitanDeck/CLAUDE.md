@@ -17,6 +17,48 @@ The person you're working with is a lighting tech, not a full-time developer
 (basic-to-mid HTML/CSS/JS/PHP, new to Swift). Explain Swift and Xcode concepts
 briefly when they come up, and keep it conversational.
 
+## grandMA consoles (0.48)
+
+- **One contract, two consoles.** `MA/ConsoleModel.swift` has what a console says (`ConsoleEvent`) and what it can be
+  asked (`ConsoleRequest`); `MA3Link` and `MA2Link` each speak their console's language. `ConsoleStore` sits on top and
+  is all the views know. It never touches Titan, Deck or Remote.
+- **grandMA3 needs nothing installed.** `Resources/MA3/boot.lua` goes over the console's own OSC input in pieces
+  (`/cmd` with `Lua "..."`; needs Enable Input and a line with Receive = Yes and Receive Command = Yes), opens a UDP port on the console
+  (8800 to 8807), and everything after goes over that. `core.lua` follows over that port, with a fingerprint
+  of itself in it (`MA3Wire.stamped`), so a console running an older one gets the new one.
+- **Rules for the console code** (it runs in a `Timer`, on the thread that draws the console's screens): never wait,
+  never loop unbounded, guard every read, `CmdIndirect` for anything that could open a question on screen. boot.lua may
+  not contain a double quote, a dollar sign or `]==]`.
+- **Hard keys are Quickeys.** The console code keeps one Quickey ("TitanDeck key", note TitanDeck, first free from
+  9001), sets its Code and presses it. A Quickey pressed directly is always one whole tap. The MA key has to
+  stay down, so it's a second Quickey (code MA1) on an executor of a page of its own (both the first free from 9001),
+  held by pressing that executor. A Shift sent with `Keyboard()` worked on
+  one onPC run and not another (perhaps only with keyboard shortcuts on), so it isn't used.
+- **Found on the real onPC 2.5.1.1** (Windows): it runs Lua 5.5 (CI has 5.4: a loop variable can't be assigned to). A
+  plain `socket.udp()` opens an IPv6 port there and never hears the app, so boot.lua uses `udp4()`. An OSC command of
+  2000 bytes runs, one of 4000 silently doesn't. The mock has the first two quirks; keep adding them as they're found.
+- **Showfile Starter** (`MA/Starter/`, `Resources/MA3/starter.lua`): the app plans the rig (`RigPlan`), writes a recipe
+  into starter-live.lua (over the link) or starter-plugin.lua (USB stick), and the console builds it as a long job
+  (`D.start`, in a Timer of its own: a command after a pause in a coroutine we made
+  ourselves crashes onPC, and the mock refuses one), which carries on if the iPad sleeps and tidies up when asked to stop. It saves under a new name before
+  adding anything and only uses free pool numbers. `starter-test.lua` tests it on the mock.
+  Types come from the console's libraries (Astera, ARRI and Robe only from the grandMA2 one, where a fixture's modes can
+  be spread over files like `titan tube`, `titan tube ` and `titan tube 5`), so it tries each until one has the mode.
+- **A press can open a question** (Store onto something: Overwrite, Merge?), and `Cmd` doesn't return until it's
+  answered. So keys and taps take turns in a timer of their own (`presser`), never in the tick: the link stays up, new
+  keys are refused, releases go through `CmdIndirect`, and the status part's `ask`
+  and `answers` show the question and its buttons in the app (MA's web remote doesn't), which `answer` presses.
+- **Presses never arrive late.** `ConsolePress`: anything that has waited over a second is dropped and said so, except
+  letting go. A device that goes quiet for 12 s has its held executors and MA key let go by the console.
+- **grandMA2** (`MA/MA2/`, never tried on a console): its web remote's websocket (`ws://host/?ma=1`), with telnet 30000
+  as the fallback (commands and keys only). Setup on the console: Remotes = Login Enabled, a user other than
+  Administrator, three remotes at most. It doesn't say which page it's on (page 0 = the console's page), shares no pool
+  contents (tiles are numbers) and only the previous, current and next cue. Anything held is let go of before a page
+  change made from the app; one changed on the console itself could still leave a Flash on.
+- Tests: `Tools/ma3-test/run.lua` (`lua5.4 run.lua` in that folder; also a CI job) runs the console code against
+  `mock.lua`. The mock proves logic, not the console.
+- MA's software, libraries, images and show files never go in this repo (it's public).
+
 ## Rule 1: never change project settings in Xcode's UI
 
 `TitanDeck.xcodeproj` is **generated** from `project.yml` by XcodeGen and is not
@@ -57,6 +99,8 @@ TitanDeck/
 │   │   ├── Calc/   Photometry, Dimming, Stops, PowerBudget, Cable, Flicker, Exposure, LetterIndex,
 │   │   │           ColourMaths, Sun - pure maths ported from lighting-companion/src/services/calc
 │   │   └── Views/  CompanionView (split view), fixture library/detail/compare, one view per tool
+│   ├── MA/         grandMA consoles (0.48): ConsoleModel + ConsoleKey (the contract), Console/ (store, tab, layouts),
+│   │               MA3/ (link to our code on the console), MA2/ (web remote link), Starter/ (Showfile Starter)
 │   ├── UniFi/      Wi-Fi tab (M17): UniFiModels (API shapes, channels, ChannelAdvisor - pure),
 │   │               UniFiConnection (login, cookies/CSRF, certificate trust on first use),
 │   │               UniFiStore, UniFiView, UniFiSetupView

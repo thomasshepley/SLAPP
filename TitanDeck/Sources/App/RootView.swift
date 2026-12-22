@@ -28,6 +28,10 @@ struct RootView: View {
                 .tabItem { Label("Deck", systemImage: "square.grid.3x3.fill") }
                 .tag(AppState.Mode.deck)
 
+            ConsoleView(store: appState.console)
+                .tabItem { Label("Console", systemImage: "slider.vertical.3") }
+                .tag(AppState.Mode.console)
+
             CompanionView()
                 .tabItem { Label("Companion", systemImage: "lightbulb.2") }
                 .tag(AppState.Mode.companion)
@@ -89,7 +93,7 @@ struct RootView: View {
     }
 }
 
-/// One-line deck status: which device is attached and which page is showing.
+/// One-line deck status when a Stream Deck is attached: which one and the page showing.
 struct DeckStatusLine: View {
     @ObservedObject var deck: DeckSessionController
 
@@ -98,8 +102,6 @@ struct DeckStatusLine: View {
             if let device = deck.device {
                 let page = deck.currentPage?.name ?? "-"
                 Text("\(device.info.productName) - page \(deck.currentPageIndex + 1): \(page)")
-            } else {
-                Text("No Stream Deck attached - \(deck.statusText)")
             }
         }
         .font(.callout.monospaced())

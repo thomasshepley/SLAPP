@@ -24,52 +24,77 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  freerdp:
-    name: FreeRDPKit (built once per recipe)
-    runs-on: macos-15
-    timeout-minutes: 150
-    permissions:
-      contents: write
+  # On Linux, so a build doesn't wait for a Mac only to find the package is
+  # already there (macOS runners can be scarce, and a job gives up after 15 min).
+  freerdp-check:
+    name: Is FreeRDPKit published?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+      tag: ${{ steps.exists.outputs.tag }}
+      found: ${{ steps.exists.outputs.found }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Work out package tag
-        id: tag
-        run: echo "tag=$(TitanDeck/FreeRDP/package-tag.sh)" >> "$GITHUB_OUTPUT"
-
       - name: Check for a published package
         id: exists
         run: |
-          if gh release view "${{ steps.tag.outputs.tag }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          TAG="$(TitanDeck/FreeRDP/package-tag.sh)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::FreeRDPKit ${{ steps.tag.outputs.tag }} already published - skipping build."
+            echo "::notice::FreeRDPKit $TAG already published - skipping build."
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
+  freerdp:
+    name: FreeRDPKit (built once per recipe)
+    needs: freerdp-check
+    # Nothing to build: any machine will do. (Not skipped, as that would skip
+    # the jobs after it too.)
+    runs-on: ${{ needs.freerdp-check.outputs.found == 'true' && 'ubuntu-latest' || 'macos-15' }}
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
       - uses: maxim-lobanov/setup-xcode@v1
-        if: steps.exists.outputs.found == 'false'
+        if: needs.freerdp-check.outputs.found == 'false'
         with:
           xcode-version: latest-stable
 
       - name: Build FreeRDPKit
-        if: steps.exists.outputs.found == 'false'
+        if: needs.freerdp-check.outputs.found == 'false'
         run: TitanDeck/FreeRDP/build.sh "$RUNNER_TEMP/freerdpkit"
 
       - name: Publish FreeRDPKit
-        if: steps.exists.outputs.found == 'false'
+        if: needs.freerdp-check.outputs.found == 'false'
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
+          TAG="${{ needs.freerdp-check.outputs.tag }}"
           cd "$RUNNER_TEMP/freerdpkit"
           zip -qry FreeRDPKit.zip FreeRDPKit.xcframework FreeRDPHeaders FreeRDPKit.versions.env
           gh release create "$TAG" FreeRDPKit.zip \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "FreeRDPKit $TAG" \
             --notes "Prebuilt FreeRDP + OpenSSL static libraries for TitanDeck (iPad + iOS Simulator). Built by CI from TitanDeck/FreeRDP. Not an app release."
+
+  console-code:
+    name: Console code (Lua)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: TitanDeck/Tools/ma3-test
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq lua5.4
+      - run: for t in run.lua $(ls *-test.lua 2>/dev/null); do echo "== $t"; lua5.4 "$t" || exit 1; done
 
   build-and-test:
     name: Build and test (iPad Simulator)
