@@ -6,6 +6,13 @@ until it's show-ready (1.0): MINOR for features, PATCH for fixes. Keep
 (ChangelogTests checks). Each version is published as a GitHub release
 `host-v<version>` with the installer attached.
 
+## 0.21.0 - 2026-12-22 - Pressing Titan's keys without typing
+
+- Two new experimental ways to press Titan's own keys without typing on the PC: through Titan's WebAPI, or by sACN through its Triggers window. With these, Titan shouldn't need to be the window in front.
+- A self test checks each way against the desk's real selection. A new way can't be used until it has worked on your PC, and goes back to Typing if a later test fails.
+- A keypad line always goes whole by one way, and is never sent twice.
+- The sACN key presses use a universe of their own (63000 unless you change it), and the Host refuses one with fixtures patched on it.
+
 ## 0.20.1 - 2026-11-16 - CITP keeps itself going, and levels from Titan's visualiser feed
 
 - **Fixed: "Waiting for Titan to connect" that never cleared.** CITP runs four jobs (announcing the Host, hearing announcements, taking Titan's connection, connecting out). If one hit a network error (the PC asleep, a cable out, an adapter changing) it stopped for good while the card still said it was waiting. Each job now restarts itself a few seconds later, and joins network adapters that come up afterwards. Until you've updated, Switch off then Switch on does the same by hand.
