@@ -102,7 +102,7 @@ def main_window():
 
 def wait_ready(limit=420):
     """Answers the system-requirements question and waits for the main window with its command line."""
-    end, last, seen = time.time() + limit, None, 0
+    end, last, seen, told = time.time() + limit, None, 0, set()
     while time.time() < end:
         time.sleep(4)
         im = win.grab()
@@ -114,6 +114,21 @@ def wait_ready(limit=420):
             shot("start")
             log(sorted(set(procs().values())), state)
             log("   ocr:", txt[:1500])
+        for w in ma_windows():
+            if w["cls"] == "#32770" and w["hwnd"] not in told:
+                told.add(w["hwnd"])
+                stage("onPC says", title=w["title"], text=win.dialog_text(w["hwnd"]))
+        if re.search(r"at least 4 CPU cores", txt) and find(words, r"^ok$"):
+            # Advice about smooth playback (it counts real cores; the runner has 4 threads): read it, press OK.
+            win.click(*find(words, r"^ok$"))
+            stage("answered the CPU cores notice")
+            time.sleep(3)
+            shot("after-cores")
+            log("   still running:", sorted(set(procs().values())))
+            continue
+        if not procs():
+            stage("onPC has closed itself")
+            return False
         fatal = [w for w in ma_windows() if re.search(r"initialization error", w["title"], re.I)]
         if fatal:
             stage("onPC refuses to start", title=fatal[0]["title"])
@@ -239,14 +254,14 @@ def main():
         shutil.copytree(HERE + "/files", RIG + "/files", dirs_exist_ok=True)
     stage("screen", **win.set_resolution(1920, 1080))
     log(ps("Get-CimInstance Win32_VideoController | Format-List Name,DriverVersion,CurrentHorizontalResolution; "
-           "(Get-CimInstance Win32_OperatingSystem).Caption; (Get-Process -Id $PID).SessionId; query session"))
+           "(Get-CimInstance Win32_OperatingSystem).Caption; Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors; (Get-Process -Id $PID).SessionId; query session"))
     shot("desktop")
     install()
     os.makedirs(out("probes/x")[:-2], exist_ok=True)
     if not up():
         shot("failed")
         stage("not up", procs=procs(), windows=ma_windows())
-        log(ps("Get-WinEvent -FilterHashtable @{LogName='Application';Level=1,2;StartTime=(Get-Date).AddMinutes(-20)} -MaxEvents 8 "
+        log(ps("Get-WinEvent -FilterHashtable @{LogName='Application';Level=1,2;StartTime=(Get-Date).AddMinutes(-20);ProviderName='Application Error','Windows Error Reporting','Application Hang'} -MaxEvents 8 "
                "-ErrorAction SilentlyContinue | Format-List TimeCreated,ProviderName,Message"))
         return 1
     files = sorted(glob.glob(HERE + "/probes/*.lua") + glob.glob(HERE + "/outside/*.py") + glob.glob(HERE + "/outside/*.ps1"),

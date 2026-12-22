@@ -90,6 +90,21 @@ def windows():
     return out
 
 
+def dialog_text(hwnd):
+    """The texts of a standard dialog's controls (messages and buttons)."""
+    out = []
+
+    def cb(h, _):
+        t = C.create_unicode_buffer(4096)
+        u.SendMessageTimeoutW(h, 0x0D, 4096, t, 2, 1000, None)
+        if t.value.strip():
+            out.append(t.value)
+        return True
+
+    u.EnumChildWindows(W.HWND(hwnd), C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)(cb), 0)
+    return out
+
+
 def front(hwnd):
     # The foreground lock only lifts for a process that just got input: tap ALT first.
     _key(0x12, False)
