@@ -30,6 +30,8 @@ final class ConsoleLayoutTests: XCTestCase {
             XCTAssertTrue(rows.joined().contains(.ma))
             XCTAssertTrue(seen.isSuperset(of: [.store, .please, .clear, .thru, .at, .n5]))
         }
+        XCTAssertEqual(ConsoleKeypad.blocks(.ma3, width: 360, height: 700, spacing: 7).count, 1)
+        XCTAssertEqual(ConsoleKeypad.blocks(.ma3, width: 800, height: 260, spacing: 7).map(\.count), [5, 5])
         XCTAssertEqual(ConsoleKeypad.keyHeight(space: 1000, rows: 10, spacing: 8), 64)
         XCTAssertEqual(ConsoleKeypad.keyHeight(space: 300, rows: 10, spacing: 8), 40)
     }

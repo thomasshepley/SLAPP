@@ -33,6 +33,9 @@ targets:
       - Resources/Assets.xcassets
       # Companion fixture library and gels (Tools/export_companion_data.ts).
       - Resources/Companion
+      # TitanDeck's code for a grandMA3 console (Sources/MA/MA3 sends it).
+      - path: Resources/MA3
+        buildPhase: resources
       # Shown in Settings > About > What's New, and as TestFlight notes.
       - path: CHANGELOG.md
         buildPhase: resources
@@ -83,7 +86,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UIApplicationSupportsIndirectInputEvents: true
-        NSLocalNetworkUsageDescription: TitanDeck talks to the Titan PC on your show network to fire playbacks and show its screen.
+        NSLocalNetworkUsageDescription: TitanDeck talks to the Titan PC or grandMA console on your show network to fire playbacks and show its screen.
         # "Open in TitanDeck" / Share > TitanDeck for any file: it goes into the
         # Send to PC queue (FileDrop). Copied into Documents/Inbox, not opened in place.
         CFBundleDocumentTypes:

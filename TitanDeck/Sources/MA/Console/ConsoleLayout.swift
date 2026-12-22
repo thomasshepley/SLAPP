@@ -120,8 +120,16 @@ enum ConsoleKeypad {
         return rows
     }
 
-    /// The rows a short space keeps: the numbers and the two busiest rows
-    /// above them; the rest are a scroll away.
+    /// The rows in one block, or in two side by side (commands, then numbers)
+    /// where it's wide but too short for one: a phone on its side.
+    static func blocks(_ kind: ConsoleKind, width: Double, height: Double, spacing: Double) -> [[[Cell]]] {
+        let rows = rows(kind)
+        let needed = Double(rows.count) * 40 + Double(rows.count - 1) * spacing
+        guard height < needed, width >= 560 else { return [rows] }
+        // The numbers, with the stepping row over them to even the two up.
+        return [Array(rows.prefix(5)), Array(rows.dropFirst(5))]
+    }
+
     static func keyHeight(space: Double, rows: Int, spacing: Double) -> Double {
         let fit = (space - Double(rows - 1) * spacing) / Double(rows)
         return min(max(fit, 40), 64)

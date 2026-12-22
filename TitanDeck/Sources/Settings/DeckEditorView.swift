@@ -34,7 +34,7 @@ struct DeckEditorView: View {
             VStack(alignment: .leading, spacing: 20) {
                 pagePicker
                 keyGrid
-                Text("Tap a key to edit it. Changes save straight away and show on the Stream Deck.")
+                Text("Tap a key to edit it. Changes save straight away.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

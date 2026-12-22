@@ -16,7 +16,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.showMode) private var showMode = false
 
     enum Page: String, CaseIterable, Identifiable, Hashable {
-        case titan, desk, deck, remoteDesktop, host, watch, diagnostics, about
+        case titan, desk, console, deck, remoteDesktop, host, watch, diagnostics, about
 
         var id: Self { self }
 
@@ -24,6 +24,7 @@ struct SettingsView: View {
             switch self {
             case .titan: "Titan"
             case .desk: "Desk"
+            case .console: "grandMA console"
             case .deck: "Deck"
             case .remoteDesktop: "Remote desktop"
             case .host: "TitanDeck Host"
@@ -37,7 +38,8 @@ struct SettingsView: View {
             switch self {
             case .titan: "Mode, the Titan PC's address"
             case .desk: "Desk link, sharing the desk's user"
-            case .deck: "Stream Deck, layouts, Groups page"
+            case .console: "grandMA3 or grandMA2, for the Console tab"
+            case .deck: "Keys and pages, Groups page"
             case .remoteDesktop: "The Titan PC's screen"
             case .host: "Pairing, sending files"
             case .watch: "GO from your wrist"
@@ -50,6 +52,7 @@ struct SettingsView: View {
             switch self {
             case .titan: "slider.horizontal.3"
             case .desk: "link"
+            case .console: "slider.vertical.3"
             case .deck: "square.grid.3x3.fill"
             case .remoteDesktop: "display"
             case .host: "desktopcomputer"
@@ -115,6 +118,8 @@ struct SettingsView: View {
         case .desk:
             DeskLinkSection(desk: appState.deskLink, intensity: appState.intensity, host: appState.host)
             SharedUserSection()
+        case .console:
+            ConsoleSetupSection(store: appState.console)
         case .deck:
             DeckSection(deck: appState.deck)
             GroupSetsSection()
@@ -506,14 +511,16 @@ private struct DeckSection: View {
     @State private var importError: String?
 
     var body: some View {
-        Section("Stream Deck") {
-            LabeledContent("Driver", value: deck.statusText)
-            if let device = deck.device {
+        // Its keys on screen are what's used now; a real Stream Deck still
+        // works, and shows here when one's plugged in.
+        if let device = deck.device {
+            Section("Stream Deck") {
+                LabeledContent("Driver", value: deck.statusText)
                 LabeledContent("Device", value: device.info.productName)
                 LabeledContent("Keys", value: "\(device.capabilities.keyCount) (\(device.capabilities.keyColumns) x \(device.capabilities.keyRows))")
-            } else {
-                LabeledContent("Device", value: "None attached")
             }
+        }
+        Section("Deck keys") {
             LabeledContent("Profile", value: "\(deck.profile.name) - \(deck.profile.pages.count) pages")
             NavigationLink {
                 DeckEditorView(deck: deck)

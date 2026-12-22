@@ -8,18 +8,15 @@ struct ConsoleKeysPanel: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let rows = ConsoleKeypad.rows(store.kind)
-            let height = ConsoleKeypad.keyHeight(space: proxy.size.height, rows: rows.count, spacing: Self.spacing)
-            let column = (proxy.size.width - Self.spacing * Double(ConsoleKeypad.columns - 1)) / Double(ConsoleKeypad.columns)
+            let blocks = ConsoleKeypad.blocks(store.kind, width: proxy.size.width, height: proxy.size.height, spacing: Self.spacing)
+            let gap = 16.0
+            let width = (proxy.size.width - gap * Double(blocks.count - 1)) / Double(blocks.count)
+            let tallest = blocks.map(\.count).max() ?? 1
+            let height = ConsoleKeypad.keyHeight(space: proxy.size.height, rows: tallest, spacing: Self.spacing)
             ScrollView {
-                VStack(spacing: Self.spacing) {
-                    ForEach(rows.indices, id: \.self) { index in
-                        HStack(spacing: Self.spacing) {
-                            ForEach(rows[index], id: \.self) { cell in
-                                key(cell)
-                                    .frame(width: max(0, column * Double(cell.span) + Self.spacing * Double(cell.span - 1)), height: height)
-                            }
-                        }
+                HStack(alignment: .bottom, spacing: gap) {
+                    ForEach(blocks.indices, id: \.self) { index in
+                        block(blocks[index], width: width, height: height)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .bottom)
@@ -27,6 +24,20 @@ struct ConsoleKeysPanel: View {
             .scrollBounceBehavior(.basedOnSize)
             .defaultScrollAnchor(.bottom)
             .scrollIndicators(.hidden)
+        }
+    }
+
+    private func block(_ rows: [[ConsoleKeypad.Cell]], width: Double, height: Double) -> some View {
+        let column = (width - Self.spacing * Double(ConsoleKeypad.columns - 1)) / Double(ConsoleKeypad.columns)
+        return VStack(spacing: Self.spacing) {
+            ForEach(rows.indices, id: \.self) { index in
+                HStack(spacing: Self.spacing) {
+                    ForEach(rows[index], id: \.self) { cell in
+                        key(cell)
+                            .frame(width: max(0, column * Double(cell.span) + Self.spacing * Double(cell.span - 1)), height: height)
+                    }
+                }
+            }
         }
     }
 

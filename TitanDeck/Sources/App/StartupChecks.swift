@@ -1,8 +1,8 @@
 // App/StartupChecks.swift
 import Foundation
 
-/// What the loading screen checks before Continue: Titan, the Stream Deck,
-/// the PC's remote desktop, TitanDeck Host, sACN levels and the desk link.
+/// What the loading screen checks before Continue: Titan, a grandMA
+/// console if one's set up, the PC's remote desktop, TitanDeck Host, sACN levels and the desk link.
 /// Each runs at once with a short timeout; nothing here changes anything.
 @MainActor
 final class StartupChecks: ObservableObject {
@@ -31,9 +31,10 @@ final class StartupChecks: ObservableObject {
     func start(_ app: AppState, remoteDesktop: Bool, showMode: Bool) {
         self.showMode = showMode
         run?.cancel()
+        let console = app.console.setup.isReady
         rows = [
             Row(id: "titan", title: "Titan", symbol: "slider.horizontal.3"),
-            Row(id: "deck", title: "Stream Deck", symbol: "square.grid.3x3.fill"),
+        ] + (console ? [Row(id: "console", title: app.console.kind.title, symbol: "slider.vertical.3")] : []) + [
             Row(id: "rdp", title: "Remote desktop", symbol: "display"),
             Row(id: "host", title: "TitanDeck Host", symbol: "desktopcomputer"),
             Row(id: "sacn", title: "Live levels (sACN)", symbol: "light.max"),
@@ -43,7 +44,7 @@ final class StartupChecks: ObservableObject {
         run = Task { [weak self] in
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await self?.checkTitan(app) }
-                group.addTask { await self?.checkDeck(app) }
+                group.addTask { await self?.checkConsole(app) }
                 group.addTask { await self?.checkRemote(app, enabled: remoteDesktop) }
                 group.addTask { await self?.checkHost(app) }
                 group.addTask { await self?.checkDesk(app) }
@@ -61,6 +62,7 @@ final class StartupChecks: ObservableObject {
     private func checkTitan(_ app: AppState) async {
         let host = app.titanHost.trimmingCharacters(in: .whitespaces)
         guard !host.isEmpty else {
+            if app.console.setup.isReady { return set("titan", .off, "No Titan PC set up") }
             return set("titan", .warning, "No Titan PC address yet: Settings > Titan.")
         }
         // A few tries: Wi-Fi can take a moment to come up after unlocking.
@@ -73,15 +75,15 @@ final class StartupChecks: ObservableObject {
         set("titan", .warning, "Titan isn't answering at \(host). Is Titan running, with its WebAPI on?")
     }
 
-    private func checkDeck(_ app: AppState) async {
-        // Give a deck that's just been plugged in a moment to show up.
-        for _ in 0 ..< 6 where app.deck.device == nil {
-            try? await Task.sleep(nanoseconds: 300_000_000)
-        }
-        if let device = app.deck.device {
-            set("deck", .ok, "\(device.info.productName) attached")
+    private func checkConsole(_ app: AppState) async {
+        let host = app.console.setup.host.trimmingCharacters(in: .whitespaces)
+        guard !host.isEmpty else { return }
+        // The web remote's port: quick to check, and changes nothing.
+        let port: UInt16 = app.console.kind == .ma3 ? 8080 : 80
+        if await TCPProbe.canConnect(host: host, port: port, timeout: 2.5) {
+            set("console", .ok, "Answering at \(host)")
         } else {
-            set("deck", .warning, "No Stream Deck found. Plug it in, or use the Deck tab on screen.")
+            set("console", .warning, "Its web remote isn't answering at \(host). Is it on the network, with the web remote on?")
         }
     }
 
