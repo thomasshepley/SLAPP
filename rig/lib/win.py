@@ -78,6 +78,26 @@ def wheel(x, y, n):
         time.sleep(0.03)
 
 
+def drag(x1, y1, x2, y2, steps=30):
+    u.SetCursorPos(int(x1), int(y1))
+    time.sleep(0.4)
+    i = INPUT(type=0)
+    i.u.mi = MI(0, 0, 0, 2, 0, 0)
+    u.SendInput(1, C.byref(i), C.sizeof(i))
+    time.sleep(0.4)
+    for n in range(1, steps + 1):
+        u.SetCursorPos(int(x1 + (x2 - x1) * n / steps), int(y1 + (y2 - y1) * n / steps))
+        time.sleep(0.05)
+    time.sleep(0.6)
+    i.u.mi = MI(0, 0, 0, 4, 0, 0)
+    u.SendInput(1, C.byref(i), C.sizeof(i))
+
+
+def brightness(im, x, y, w=36, h=14):
+    """The brightest pixel around a point: tells a live button's label from a greyed one."""
+    return im.crop((int(x - w), int(y - h), int(x + w), int(y + h))).convert("L").getextrema()[1]
+
+
 def place(hwnd, x, y, w, h):
     return bool(u.SetWindowPos(W.HWND(hwnd), None, x, y, w, h, 4))
 

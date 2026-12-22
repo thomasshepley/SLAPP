@@ -147,7 +147,7 @@ def wait_ready(limit=1000):
         if placed != w["hwnd"]:
             placed = w["hwnd"]
             stage("window", **w)
-            win.place(w["hwnd"], -8, 0, 1936, 1100)
+            win.place(w["hwnd"], -8, 0, 1936, 1040)
             log(load())
             time.sleep(1)
             continue
@@ -158,11 +158,20 @@ def wait_ready(limit=1000):
             # The owner of the repo has accepted this agreement and asked for it to be accepted here for them.
             yes = find(top, r"^\W*I ?agree\W*$")
             agreed += 1
-            if yes:
+            light = win.brightness(im, *yes) if yes else 0
+            stage("licence agreement", tries=agreed, agree_at=yes, label_brightness=light)
+            if agreed > 25:
+                return False
+            if yes and light > 170:
                 win.click(*yes)
-                stage("licence agreement: I agree", at=yes)
-            elif agreed % 4 == 0:
-                win.wheel(800, 500, -60)
+                stage("pressed I agree")
+            elif agreed % 3 == 2:
+                win.drag(1902, 163, 1902, 1035)  # the scroll bar's handle
+            else:
+                # The button stays grey until the text has been scrolled to its end.
+                if agreed == 1:
+                    win.front(w["hwnd"])
+                win.wheel(800, 500, -120)
             time.sleep(3)
             shot("licence")
             continue
@@ -207,7 +216,7 @@ def boot(tries=4):
         time.sleep(0.6)
         shot(f"boot{n}-typed")
         win.key("ENTER")
-        for _ in range(20):
+        for _ in range(60):
             time.sleep(0.25)
             if os.path.exists(f):
                 stage("boot.lua runs", attempt=n, says=open(f).read())
