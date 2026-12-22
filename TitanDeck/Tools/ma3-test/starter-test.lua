@@ -287,6 +287,7 @@ do -- over the live link, on the real core.lua
       if not D.job.co then return end
       clock = clock + 0.03
       D.beat(clock)
+      M.step(0.03)
       X.frame(0.03)
     end
   end
@@ -303,7 +304,7 @@ do -- over the live link, on the real core.lua
   check('live: Stop tidies up first', D.job.failed == 'Stopped.' and Patch() == ShowData().LivePatch and X.env == 'Programmer', D.job.failed)
   D.start('Another', function(wait) wait(1) wait(1) end)
   D.ops.stop()
-  D.beat(clock + 1)
+  M.step(3)
   check('live: other jobs still stop', D.job.failed == 'Stopped.')
 end
 do -- as a plugin

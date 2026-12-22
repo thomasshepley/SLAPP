@@ -39,8 +39,8 @@ briefly when they come up, and keep it conversational.
   2000 bytes runs, one of 4000 silently doesn't. The mock has the first two quirks; keep adding them as they're found.
 - **Showfile Starter** (`MA/Starter/`, `Resources/MA3/starter.lua`): the app plans the rig (`RigPlan`), writes a recipe
   into starter-live.lua (over the link) or starter-plugin.lua (USB stick), and the console builds it as a long job
-  (`D.start`; **not working on real onPC yet**: in a coroutine of our own `Cmd` fails and `ObjectList` is empty, and a
-  build over the link ended with onPC gone, so don't merge it like this), which carries on if the iPad sleeps and tidies up when asked to stop. It saves under a new name before
+  (`D.start`, in a Timer of its own: a command after a pause in a coroutine we made
+  ourselves crashes onPC, and the mock refuses one), which carries on if the iPad sleeps and tidies up when asked to stop. It saves under a new name before
   adding anything and only uses free pool numbers. `starter-test.lua` tests it on the mock.
 - **Presses never arrive late.** `ConsolePress`: anything that has waited over a second is dropped and said so, except
   letting go. A device that goes quiet for 12 s has its held executors and MA key let go by the console.

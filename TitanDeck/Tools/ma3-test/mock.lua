@@ -88,6 +88,7 @@ function ObjectList(s)
   return {}
 end
 function Cmd(s)
+  M.context()
   M.ran[#M.ran + 1] = s
   local n = s:match('^Store Quickey (%d+)')
   if n then table.insert(M.quickeys._c, obj('Quickey', { no = tonumber(n), name = '', Note = '', Code = '' })) end
@@ -128,7 +129,21 @@ function Version() return '2.5.1.1' end
 function NeedShowSave() return true end
 Enums = { Roles = { Display = 1 } }
 
--- Timers run when told to, on a pretend clock.
+-- Timers run when told to, on a pretend clock. As on the real thing, a timer's
+-- function may pause with coroutine.yield(seconds).
+local ours = setmetatable({}, { __mode = 'k' })
+-- A command from a coroutine the console didn't make crashes onPC.
+function M.context()
+  local co, main = coroutine.running()
+  if not main and not ours[co] then error('onPC has crashed: a command from a coroutine of our own', 0) end
+end
+local function resume(co)
+  local ok, pause = coroutine.resume(co)
+  if not ok then error(pause, 0) end
+  if coroutine.status(co) ~= 'dead' then
+    M.timers[#M.timers + 1] = { f = function() resume(co) end, every = 0, left = 1, at = M.now + math.max(tonumber(pause) or 0, 0.03), resumes = true }
+  end
+end
 function Timer(f, every, times, done) M.timers[#M.timers + 1] = { f = f, every = every, left = times, at = M.now + every, done = done } end
 function M.step(seconds)
   local stop = M.now + seconds
@@ -137,7 +152,9 @@ function M.step(seconds)
     for _, t in ipairs(M.timers) do if not nextUp or t.at < nextUp.at then nextUp = t end end
     if not nextUp or nextUp.at > stop then break end
     M.now = nextUp.at
-    nextUp.f()
+    local co = coroutine.create(nextUp.f)
+    ours[co] = true
+    if nextUp.resumes then nextUp.f() else resume(co) end
     nextUp.left = nextUp.left - 1
     nextUp.at = nextUp.at + nextUp.every
     if nextUp.left <= 0 then
