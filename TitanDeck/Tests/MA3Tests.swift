@@ -57,6 +57,7 @@ final class MA3Tests: XCTestCase {
         XCTAssertEqual(try text(.fader(page: 2, number: 201, function: nil, level: 5)), "fader 2.201  5.0")
         XCTAssertEqual(try text(.turn(attribute: "Pan", clicks: -2, fine: true)), "turn Pan -2.00 fine")
         XCTAssertEqual(try text(.watch([.status, .encoders])), "want en st")
+        XCTAssertEqual(try text(.tap(pool: "Preset 4", number: 5)), "tap Preset 4.5|At Preset 4.5")
         XCTAssertThrowsError(try text(.key(.label)))
     }
 

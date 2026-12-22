@@ -122,9 +122,16 @@ final class MA3Link: ConsoleLink {
         return String(decoding: try await ask(last.op, last.body, timeout: 15), as: UTF8.self)
     }
 
+    func stopJob() async {
+        _ = try? await ask("stop", Data())
+    }
+
     private func ask(_ request: ConsoleRequest) async throws -> Data {
         let operation = try MA3Wire.operation(request)
-        return try await ask(operation.op, Data(operation.body.utf8))
+        // A Go that hasn't got there in a second mustn't arrive after all.
+        var timeout: TimeInterval = 3
+        if case .executor(_, _, down: true) = request { timeout = ConsolePress.tooOld }
+        return try await ask(operation.op, Data(operation.body.utf8), timeout: timeout)
     }
 
     private func ask(_ op: String, _ body: Data, timeout: TimeInterval = 3) async throws -> Data {

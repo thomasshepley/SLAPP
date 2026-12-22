@@ -73,6 +73,9 @@ enum MA3Wire {
         case let .key(key):
             guard let code = key.ma3 else { throw ConsoleError("grandMA3 has no \(key.title) key.") }
             return ("key", code)
+        case let .tap(pool, number):
+            let object = ConsoleCommands.object(pool, number)
+            return ("tap", object + "|" + ConsoleCommands.tap(pool, number, waiting: "", on: .ma3))
         case let .ma(down): return ("ma", down ? "1" : "0")
         case let .executor(page, number, down): return (down ? "press" : "unpress", "\(page).\(number)")
         case let .fader(page, number, function, level):

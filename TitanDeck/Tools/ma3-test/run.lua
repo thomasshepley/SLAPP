@@ -81,6 +81,15 @@ TD.quickey = nil
 send('key', 'STORE')
 check("someone else's Quickey is left alone", M.quickeys._c[1].name == 'Theirs' and M.quickeys._c[2].no == 9002)
 
+-- a tap on a pool: used, or keyed in after the command that's waiting
+M.ran, M.keys = {}, {}
+send('tap', 'Preset 4.12|At Preset 4.12')
+check('a tap with nothing waiting', #M.keys == 0 and M.ran[1] == 'At Preset 4.12', M.ran[1])
+M.line.cmdtext = 'Store '
+send('tap', 'Preset 4.12|At Preset 4.12')
+check('a tap finishes the command', table.concat(M.keys, ' ') == 'PRESET NUM4 DOT NUM1 NUM2 PLEASE', table.concat(M.keys, ' '))
+M.line.cmdtext = ''
+
 -- executors, faders, encoders
 M.ran = {}
 send('press', '1.101') send('unpress', '1.101') send('fader', '1.101 55.5') send('fader', '1.101 Temp 140') send('bank', '2.1')

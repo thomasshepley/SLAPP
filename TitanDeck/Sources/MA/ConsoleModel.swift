@@ -177,6 +177,9 @@ enum ConsoleRequest: Equatable {
     case command(String)
     /// A hard key, as if pressed and let go on the console.
     case key(ConsoleKey)
+    /// A tap on something in a pool ("Preset 4", 5): finishes the command
+    /// waiting on the console, or uses the thing if there isn't one.
+    case tap(pool: String, number: Int)
     /// The MA key, held down (true) or let go.
     case ma(Bool)
     /// An executor's button, down then up, so Flash and Temp work.

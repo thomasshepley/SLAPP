@@ -364,6 +364,23 @@ function ops.cmd(_, b) CmdIndirect(b) return '' end
 
 function ops.key(_, b) key(b) return '' end
 
+-- A tap on a pool object: 'Group 3|<what to run if no command is waiting>'.
+-- With a command waiting (Store, Fixture 1 At) the object is keyed in after
+-- it and entered, as on the console. The line is read here, not on the iPad,
+-- where it could be a moment old.
+local words = { Group = 'GROUP', Preset = 'PRESET', Sequence = 'SEQUENCE', Macro = 'MACRO', View = 'VIEW' }
+function ops.tap(_, b)
+  local kind, n, idle = b:match('^(%a+) ([%d.]+)|(.*)$')
+  if not kind then error('Not a pool object: ' .. b, 0) end
+  local line = tostring(field(CmdObj(), 'cmdtext') or '')
+  if not line:find('%S') then CmdIndirect(idle) return '' end
+  if not words[kind] then CmdIndirect(line .. ' ' .. kind .. ' ' .. n) return 'line' end
+  key(words[kind])
+  for c in n:gmatch('.') do key(c == '.' and 'DOT' or 'NUM' .. c) end
+  key('PLEASE')
+  return ''
+end
+
 -- The MA key is the only one that has to stay down for others to mean
 -- something else. On grandMA3 it's the keyboard's left Shift.
 function ops.ma(c, b)

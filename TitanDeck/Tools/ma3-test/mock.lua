@@ -42,7 +42,7 @@ end
 local obj = M.obj
 
 M.codes = {}
-for c in ('STORE PLEASE CLEAR ESC UNDO GROUP PRESET THRU NUM1 NUM2 MOVE'):gmatch('%S+') do M.codes[c] = true end
+for c in ('STORE PLEASE CLEAR ESC UNDO GROUP PRESET THRU NUM1 NUM2 NUM4 DOT MOVE'):gmatch('%S+') do M.codes[c] = true end
 M.codes.OOPS = true
 
 function M.show()
