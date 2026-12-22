@@ -16,6 +16,10 @@ public sealed class DmxUniverses
     private readonly Dictionary<int, Dictionary<Guid, Source>> universes = [];
     private readonly HashSet<int> announced = [];
 
+    /// <summary>A sender that isn't lighting: the Host's own key presses, which
+    /// mustn't show up as levels (or in the Slate Book) if they're heard here.</summary>
+    public Guid? Ignore { get; set; }
+
     private sealed class Source(string name, byte priority, byte sequence, byte[] levels, DateTimeOffset seen)
     {
         public string Name = name;
@@ -44,7 +48,7 @@ public sealed class DmxUniverses
 
     public void Accept(SacnData data, DateTimeOffset now)
     {
-        if (data.Preview || data.StartCode != 0) return;
+        if (data.Preview || data.StartCode != 0 || data.Cid == Ignore) return;
         lock (gate)
         {
             if (!universes.TryGetValue(data.Universe, out var sources))

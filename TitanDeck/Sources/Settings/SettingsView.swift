@@ -113,7 +113,8 @@ struct SettingsView: View {
             connectionSection
             if !showMode { testSection }
         case .desk:
-            DeskLinkSection(desk: appState.deskLink, intensity: appState.intensity, host: appState.host)
+            DeskLinkSection(desk: appState.deskLink, intensity: appState.intensity, host: appState.host, routes: appState.deskRoutes)
+            if !showMode { DeskRoutesSection(store: appState.deskRoutes, host: appState.host) }
             SharedUserSection()
         case .deck:
             DeckSection(deck: appState.deck)

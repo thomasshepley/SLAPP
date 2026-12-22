@@ -115,6 +115,12 @@ public sealed class CitpService(HostPaths paths, TitanLog titanLog, PatchReader 
         }
     }
 
+    /// <summary>Linked, but Titan hasn't shared its fixture list: the selection's numbers are Titan's own ids.</summary>
+    public bool NumbersAreGuessed
+    {
+        get { lock (_gate) return Latest() is { HaveFixtureList: false }; }
+    }
+
     public CitpStatusDto Status()
     {
         var local = LocalAddresses();
