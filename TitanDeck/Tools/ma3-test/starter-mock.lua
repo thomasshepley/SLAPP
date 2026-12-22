@@ -51,6 +51,11 @@ X.make = {
   Aura = function() return X.type('Martin', 'MAC Aura XB', { X.mode('Standard', 1, 14, wash), X.mode('Extended', 2, 25, wash) }) end,
   SkyPanel = function() return X.type('ARRI', 'SkyPanel S60-C', { X.mode('CCT & RGBW 8 bit', 1, 12, panel), X.mode('CCT 8 bit', 2, 7, { { 'Dimmer' }, { 'CTC', 2800, 10000 } }) }) end,
   Dimmer = function() return X.type('Generic', 'Dimmer', { X.mode('Mode 0', 1, 1, { { 'Dimmer' } }) }) end,
+  -- As in the console's own library: one fixture's modes over several files.
+  Tube = function() return X.type('Astera LED Technology', 'Titan Tube', { X.mode('89: D CCT GM CRO RGB - 1 Pixel - Strobe Off', 1, 7, panel), X.mode('91: D16 CCT GM C RGB - 1 Pixel - Strobe Off', 2, 8, panel),
+    X.mode('94: D CCT GM CRO RGB S - 1 Pixel - Strobe On', 3, 8, panel), X.mode('96: D16 CCT GM H SAT S - 1 Pixel - Strobe On', 4, 8, panel) }) end,
+  Tube49 = function() return X.type('Astera LED Technology', 'Titan Tube ', { X.mode('49: RGBRGBS - 16 Pixels - Strobe Single', 1, 63, panel) }) end,
+  Tube5 = function() return X.type('Astera LED Technology', 'Titan Tube 5', { X.mode('50: RGB RGB  S - 16 Pixels - Strobe Single', 1, 49, panel) }) end,
   Split = function() return X.type('Generic', 'Split', { X.mode('Two', 1, 20, wash, '0,9,0,9') }) end,
 }
 
@@ -130,7 +135,8 @@ function X.reset(o)
     ma2 = { 'arri@skypanel s60-c.pxml' },
     user = {},
   }
-  X.typeOf = { ['martin@mac_aura_xb.xml'] = 'Aura', ['robe@megapointe.xml'] = 'MegaPointe', ['arri@skypanel s60-c.pxml'] = 'SkyPanel', ['generic@split.gdtf'] = 'Split' }
+  X.typeOf = { ['martin@mac_aura_xb.xml'] = 'Aura', ['robe@megapointe.xml'] = 'MegaPointe', ['arri@skypanel s60-c.pxml'] = 'SkyPanel', ['generic@split.gdtf'] = 'Split',
+    ['astera led technology@titan tube.pxml'] = 'Tube', ['astera led technology@titan tube .pxml'] = 'Tube49', ['astera led technology@titan tube 5.pxml'] = 'Tube5' }
 end
 local ptr = mt.Ptr
 function mt:Ptr(i) if self._p.ptr then return self._p.ptr(i) end return ptr(self, i) end

@@ -42,6 +42,8 @@ briefly when they come up, and keep it conversational.
   (`D.start`, in a Timer of its own: a command after a pause in a coroutine we made
   ourselves crashes onPC, and the mock refuses one), which carries on if the iPad sleeps and tidies up when asked to stop. It saves under a new name before
   adding anything and only uses free pool numbers. `starter-test.lua` tests it on the mock.
+  Types come from the console's libraries (Astera, ARRI and Robe only from the grandMA2 one, where a fixture's modes can
+  be spread over files like `titan tube`, `titan tube ` and `titan tube 5`), so it tries each until one has the mode.
 - **A press can open a question** (Store onto something: Overwrite, Merge?), and `Cmd` doesn't return until it's
   answered. So keys and taps take turns in a timer of their own (`presser`), never in the tick: the link stays up, new
   keys are refused, releases go through `CmdIndirect`, and the status part's `ask` shows the question in the app.

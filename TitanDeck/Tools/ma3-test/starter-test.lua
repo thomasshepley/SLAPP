@@ -223,6 +223,24 @@ X.reset({ library = { ma3 = { 'martin@mac_aura_xb.xml' }, ma2 = {}, user = {} } 
 ok, v = go(recipe({ missing = 'skip' }))
 check('missing types left out when asked', ok and said('Problem', 'ARRI SkyPanel S60-C isn\'t in this show') and #X.fixtures() == 21, v)
 
+-- the Titan Tube, whose modes are spread over files with nearly the same name
+local function tubes(mode, channels, files)
+  X.reset({ library = { user = {}, ma3 = {}, ma2 = files or { 'astera led technology@titan tube .pxml', 'astera led technology@titan tube 5.pxml', 'astera led technology@titan tube.pxml' } } })
+  return go(recipe({ types = { { maker = 'Astera', model = 'Titan Tube', mode = mode, channels = channels } },
+    rows = { { type = 1, label = 'Tubes', units = units(101, 2, 1, 1, channels) } } }))
+end
+local function tubeMode() local f = X.fixture(101) return f and f.ModeDirect.name end
+ok, v = tubes('Mode 94 D CCT GM CRO RGB S', 8)
+check('the right file first time', ok and tubeMode() == '94: D CCT GM CRO RGB S - 1 Pixel - Strobe On' and not ran('titan tube .pxml') and select(2, problems()) == 0, v .. ' ' .. problems())
+ok, v = tubes('Mode 49 RGB S', 63)
+check('a mode in the file with nearly the same name', ok and tubeMode() == '49: RGBRGBS - 16 Pixels - Strobe Single' and select(2, problems()) == 0, v .. ' ' .. problems())
+ok, v = tubes('Mode 50 RGB S', 49)
+check('a mode in a numbered file', ok and tubeMode() == '50: RGB RGB  S - 16 Pixels - Strobe Single' and select(2, problems()) == 0, v .. ' ' .. problems())
+ok, v = tubes('Mode 95 D CCT', 7)
+check('another mode of that size is used, and said', ok and tubeMode() == '89: D CCT GM CRO RGB - 1 Pixel - Strobe Off' and said('Problem', 'has no mode "Mode 95'), v .. ' ' .. problems())
+ok, v = tubes('Mode 50 RGB S', 49, { 'astera led technology@titan tube 5.pxml' })
+check('a numbered one alone may be another fixture', not ok or not X.fixture(101), v)
+
 X.reset({ library = { user = { 'generic@split.gdtf' }, ma2 = {}, ma3 = {} } })
 ok, v = go(recipe({ types = { { maker = 'Generic', model = 'Split', mode = 'Two', channels = 20 }, { maker = 'Robe', model = 'MegaPointe', mode = 'Mode 1', channels = 39 } },
   rows = { { type = 1, label = 'Split', units = units(101, 2, 1, 1, 20) }, { type = 2, label = 'Spots', units = units(201, 2, 2, 1, 39) } } }))
