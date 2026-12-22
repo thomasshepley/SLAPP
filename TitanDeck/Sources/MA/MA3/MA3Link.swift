@@ -122,6 +122,11 @@ final class MA3Link: ConsoleLink {
         return String(decoding: try await ask(last.op, last.body, timeout: 15), as: UTF8.self)
     }
 
+    /// Presses one of the buttons of the question on the console's screen.
+    func answer(_ question: String, with button: String) async throws {
+        _ = try await ask("answer", Data("\(question)\n\(button)".utf8))
+    }
+
     func stopJob() async {
         _ = try? await ask("stop", Data())
     }

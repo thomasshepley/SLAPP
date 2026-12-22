@@ -244,6 +244,42 @@ struct ConsoleStateLabel: View {
     }
 }
 
+/// A question open on the console's screen, with its own buttons. MA's web
+/// remote doesn't show these, so without them there'd be no answering it here.
+struct ConsoleQuestion: View {
+    let question: String
+    let answers: [String]
+    let answer: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(question, systemImage: "questionmark.bubble.fill")
+                .font(.callout.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            if answers.isEmpty {
+                Text("Answer it on the console's screen.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(answers.enumerated()), id: \.offset) { _, text in
+                            Button(text) { answer(text) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(.yellow.opacity(0.18), in: .rect(cornerRadius: 14))
+    }
+}
+
 /// The console's command line as it is now, its last answer, and the modes
 /// that are on. A tap types a line on the iPad's keyboard.
 struct ConsoleLineBar: View {
@@ -280,12 +316,9 @@ struct ConsoleLineBar: View {
             .frame(minHeight: 44)
             .glassEffect(.regular, in: .rect(cornerRadius: 14))
             if let question = store.status.ask {
-                Label("The console is asking: \(question). Answer it on the console's screen.", systemImage: "questionmark.bubble.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.yellow)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else if let why = store.problem ?? stateProblem {
+                ConsoleQuestion(question: question, answers: store.status.answers) { store.answer(question, with: $0) }
+            }
+            if let why = store.problem ?? stateProblem {
                 Label(why, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)

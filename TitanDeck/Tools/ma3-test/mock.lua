@@ -97,7 +97,9 @@ function Cmd(s)
     M.keys[#M.keys + 1] = ObjectList('Quickey ' .. n)[1].Code
     -- Storing onto something asks what to do, and Cmd waits for the answer.
     if M.exists and M.keys[#M.keys] == 'PLEASE' then
-      M.modal = obj('Overlay', { Text = '' }, { obj('Title', { Text = "Store to Group 1\n'Auras'" }), obj('Button', { Text = 'Overwrite' }) })
+      M.modal = obj('Overlay', { Text = '' }, { obj('TitleButton', { Text = "Store to Group 1\n'Auras'" }),
+        obj('Button', { Text = 'Load\nDefaults' }), obj('UIObject', { Text = 'Please choose store mode.' }), obj('SwipeButton', { Text = 'Grid Merge Mode' }),
+        obj('Button', { Text = 'Merge', AbsRect = { x = 100, y = 200, w = 80, h = 40 } }), obj('Button', { Text = 'Cancel', AbsRect = { x = 200, y = 200, w = 80, h = 40 } }) })
       while M.modal do coroutine.yield(0.03) end
     end
   end
@@ -131,6 +133,16 @@ function GetProgPhaser(ui) if ui == 1 then return { { absolute = 52.2 } } end re
 function GetUIChannel() return obj('UI', { logical_channel = obj('L', {}, { obj('F', { PhysicalFrom = -225, PhysicalTo = 225 }) }) }) end
 function GetDisplayByIndex(i) return i == 1 and M.display or nil end
 function CmdObj() return M.line end
+function mt:GetDisplayIndex() return 1 end
+-- A click lands on whichever of the question's buttons is there.
+function Mouse(_, what, x, y)
+  if what == 'move' then M.mouse = { x, y } end
+  if what ~= 'press' or not M.modal then return end
+  for _, b in ipairs(M.modal._c) do
+    local r = b._p.AbsRect
+    if r and M.mouse[1] >= r.x and M.mouse[1] < r.x + r.w and M.mouse[2] >= r.y and M.mouse[2] < r.y + r.h then M.answered, M.modal = b._p.Text, nil return end
+  end
+end
 function GetTopModal() return M.modal end
 function HostSubType() return 'onPC' end
 function Version() return '2.5.1.1' end

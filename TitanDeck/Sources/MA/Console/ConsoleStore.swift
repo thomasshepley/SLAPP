@@ -237,6 +237,13 @@ final class ConsoleStore: ObservableObject {
         _ = try await link.run(lua)
     }
 
+    func answer(_ question: String, with button: String) {
+        guard let link = link as? MA3Link else { return }
+        Task {
+            do { try await link.answer(question, with: button) } catch { say(error.localizedDescription) }
+        }
+    }
+
     func stopBuilding() async {
         await (link as? MA3Link)?.stopJob()
     }

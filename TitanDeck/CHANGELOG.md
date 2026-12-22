@@ -10,14 +10,14 @@ with every change that goes to `main`.
 ## 0.48.0 - 2026-12-22 - grandMA3 and grandMA2: a Console tab, and a Showfile Starter
 
 - New Console tab for a grandMA3 or grandMA2: hard keys, encoders, playbacks with faders, cues, pools and the live command line, with the console's own screen beside them. On the iPad it's all there at once, on an open iPhone Duo it's two halves clear of the fold, on a phone it's one panel at a time.
-- If the console asks something, like Overwrite or Merge, TitanDeck shows you the question. Keys wait until it's answered, so nothing goes off by surprise.
+- If the console asks something, like Overwrite or Merge, TitanDeck shows you the question with its buttons, so you can answer it from the iPad. Other keys are refused until you do.
 - Keys act as on the console: press Store, then tap a group or an executor to store there. Flash and Temp hold for as long as your finger does.
 - A press that gets stuck behind bad Wi-Fi for over a second is dropped, never fired late. If the link goes, the grandMA3 lets go of anything you were holding.
 - grandMA3 needs nothing installed: switch on the web remote and add one OSC line. The steps are in Settings > grandMA console.
 - grandMA2 works over its web remote, with telnet as a backup for commands and keys. It doesn't share pool names or the full cue list, so pools are numbers and you see the cues either side of the one you're on.
 - New MA3 Showfile Starter: list your fixtures, their universes and whether each is copper or wireless. It works out the addresses, then builds them into a copy of your own template show, with groups, presets, effects, bitmaps, sequences, macros and layouts. It can also save as a plugin on a USB stick.
 - The Stream Deck has stepped back: it only shows up when one's plugged in. The on-screen deck is as it was.
-- All of this is new and hasn't been used on a real console yet. Try it on onPC or away from a show first.
+- The grandMA3 link and the Showfile Starter have been tested on onPC 2.5.1, but not on a console. The grandMA2 side hasn't been tried on either yet. Try both away from a show first.
 
 ## 0.47.0 - 2026-12-22 - New ways in to the desk, to try
 

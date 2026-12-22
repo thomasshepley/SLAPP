@@ -86,6 +86,10 @@ final class MA3Tests: XCTestCase {
 
     /// What core.lua sends (from its own tests) reads as the app's model.
     func testReadsTheConsolesNews() {
+        let asking = #"{"answers":["Overwrite","Cancel"],"ask":"Store to Group 1 'Auras'","line":"Store Group 1"}"#
+        guard case let .status(question)? = MA3Wire.event(kind: "st", json: Data(asking.utf8)) else { return XCTFail("no status") }
+        XCTAssertEqual(question.ask, "Store to Group 1 'Auras'")
+        XCTAssertEqual(question.answers, ["Overwrite", "Cancel"])
         let status = #"{"blind":false,"highlight":true,"last":"OK: Fixture 1","line":"Store Group ","page":1,"preview":false,"selected":3,"show":"Tour 26","version":"2.5.1.1"}"#
         guard case let .status(s)? = MA3Wire.event(kind: "st", json: Data(status.utf8)) else { return XCTFail("status") }
         XCTAssertEqual(s.line, "Store Group ")

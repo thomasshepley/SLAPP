@@ -108,7 +108,7 @@ M.step(0.5)
 local said = {}
 for _, m in ipairs(M.outbox) do local id, w, s = m[1]:match('^TD1 (%d+) 1 1 (%w+) (.*)$') if id then said[tonumber(id)] = w .. ' ' .. s end end
 check('the store got there and the console asks', M.modal ~= nil and said[q - 1] == 'ok ', said[q - 1])
-check('a key queued behind the question is refused', (said[q] or ''):find("^no The console is asking something: Store to Group 1 'Auras'"), said[q])
+check('a key queued behind the question is refused', (said[q] or ''):find("^no The console is asking something: Store to Group 1 'Auras': Please choose store mode%."), said[q])
 k, v = send('hi')
 check('the link still answers', k == 'ok')
 k, v = send('key', 'CLEAR')
@@ -119,15 +119,23 @@ check('MA is refused', send('ma', '1') == 'no' and send('ma', '0') == 'ok')
 M.outbox = {}
 send('want', 'st') M.step(0.5)
 local asks = false
-for _, m in ipairs(M.outbox) do if m[1]:find([["ask":"Store to Group 1 'Auras'"]], 1, true) then asks = true end end
+for _, m in ipairs(M.outbox) do if m[1]:find([["answers":["Merge","Cancel"],"ask":"Store to Group 1 'Auras': Please choose store mode."]], 1, true) then asks = true end end
 check('the app is told what it asks', asks)
 send('want', '')
 local before = #M.keys
-M.modal, M.exists = nil, nil
+k, v = send('answer', "Another question\nMerge")
+check('an answer to another question is refused', k == 'no' and M.modal ~= nil, v)
+k, v = send('answer', "Store to Group 1 'Auras': Please choose store mode.\nMerge")
+check('the app can press its button', k == 'ok' and M.answered == 'Merge' and M.modal == nil, v)
+check('and only once', send('answer', "Store to Group 1 'Auras': Please choose store mode.\nMerge") == 'no')
+M.exists = nil
 M.line.cmdtext = ''
 M.step(0.2)
 check('nothing stale fires once it is answered', #M.keys == before, #M.keys - before)
 check('and keys work again', send('key', 'CLEAR') == 'ok' and M.keys[#M.keys] == 'CLEAR')
+M.modal = M.obj('NumericInput', { name = 'NumericInput 3' }, { M.obj('TitleButton', { Text = '[Absolute] Edit' }) })
+check('the calculator is no question', send('key', 'NUM1') == 'ok' and M.keys[#M.keys] == 'NUM1')
+M.modal = nil
 
 -- the MA key stays down, on a page of TitanDeck's own
 M.ran, M.keys = {}, {}
