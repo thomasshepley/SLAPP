@@ -81,7 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq lua5.4
-      - run: for t in run.lua *-test.lua; do [ -f "$t" ] && { echo "== $t"; lua5.4 "$t" || exit 1; }; done
+      - run: for t in run.lua $(ls *-test.lua 2>/dev/null); do echo "== $t"; lua5.4 "$t" || exit 1; done
 
   build-and-test:
     name: Build and test (iPad Simulator)

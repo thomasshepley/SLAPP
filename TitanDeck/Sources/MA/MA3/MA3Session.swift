@@ -30,6 +30,7 @@ struct MA3Session {
     let token: String
     private let loader: String
     private let core: String
+    let coreVersion: String
     private let prefix: String?
 
     private var phase = Phase.off
@@ -54,7 +55,7 @@ struct MA3Session {
     init(token: String, loader: String, core: String, prefix: String?) {
         self.token = token
         self.loader = loader
-        self.core = core
+        (coreVersion, self.core) = MA3Wire.stamped(core)
         self.prefix = prefix
     }
 
@@ -200,14 +201,16 @@ struct MA3Session {
             port = fromPort
             helloIDs = []
             nextHello = now + 2
-            if version == MA3Wire.coreVersion { return ready(now: now) }
+            if version == coreVersion { return ready(now: now) }
             phase = .loading
             let steps = MA3Wire.upload(core)
             uploadRun = steps.last?.body
             for step in steps.dropLast() { uploadIDs.insert(ask(step.op, step.body, now: now, timeout: 30)) }
             return [.event(.state(.connecting("Getting the console ready...")))]
-        case .ready where version != MA3Wire.coreVersion:
+        case .ready where version == "0":
             // It was started afresh (a show was loaded): put core.lua back.
+            // Another device's version is left alone, or an iPad and an
+            // iPhone on different builds would swap it back and forth.
             return lost(now: now)
         default:
             return []

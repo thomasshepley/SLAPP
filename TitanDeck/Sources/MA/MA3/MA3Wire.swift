@@ -8,8 +8,15 @@ import Foundation
 /// then on both sides send `TD1 <token> <number> <what> <text>` one way and
 /// `TD1 <number> <part> <parts> <what> <text>` the other.
 enum MA3Wire {
-    /// Must match VERSION in core.lua.
-    static let coreVersion = "1"
+    /// core.lua with its own fingerprint in it, so the app can tell whether
+    /// the console has this very one.
+    static func stamped(_ core: String) -> (version: String, lua: String) {
+        var hash: UInt32 = 2_166_136_261
+        for byte in core.utf8 { hash = (hash ^ UInt32(byte)) &* 16_777_619 }
+        let version = "v" + String(hash, radix: 16)
+        return (version, core.replacingOccurrences(of: "local VERSION = 1\n", with: "local VERSION = '\(version)'\n"))
+    }
+
     /// The console tries this port and the seven after it.
     static let firstPort = 8800
     static let ports = 8800 ... 8807

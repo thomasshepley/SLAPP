@@ -24,9 +24,8 @@ briefly when they come up, and keep it conversational.
   is all the views know. It never touches Titan, Deck or Remote.
 - **grandMA3 needs nothing installed.** `Resources/MA3/boot.lua` goes over the console's own OSC input in pieces
   (`/cmd` with `Lua "..."`; needs Enable Input and a line with Receive Command = Yes), opens a UDP port on the console
-  (8800 to 8807), and everything after goes over that. `core.lua` follows over that port. `VERSION` in core.lua and
-  `MA3Wire.coreVersion` must match, and go up together with **every** change to core.lua, or a console that's already
-  running the old one keeps it.
+  (8800 to 8807), and everything after goes over that. `core.lua` follows over that port, with a fingerprint
+  of itself in it (`MA3Wire.stamped`), so a console running an older one gets the new one.
 - **Rules for the console code** (it runs in a `Timer`, on the thread that draws the console's screens): never wait,
   never loop unbounded, guard every read, `CmdIndirect` for anything that could open a question on screen. boot.lua may
   not contain a double quote, a dollar sign or `]==]`.

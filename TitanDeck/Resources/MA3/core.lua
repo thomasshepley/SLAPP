@@ -5,6 +5,8 @@
 -- It never leaves a key held: a device that goes quiet for 12 seconds has its
 -- held executors and MA key let go, and with no devices left it stops.
 local D = ...
+-- The app writes a fingerprint of this file here, so a console running an
+-- older one gets this one.
 local VERSION = 1
 D.v = VERSION
 

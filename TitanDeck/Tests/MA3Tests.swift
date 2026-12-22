@@ -42,7 +42,11 @@ final class MA3Tests: XCTestCase {
     #endif
 
     func testVersionsMatch() throws {
-        XCTAssertTrue(try Self.lua("core").contains("local VERSION = \(MA3Wire.coreVersion)\n"))
+        let core = try Self.lua("core")
+        let stamped = MA3Wire.stamped(core)
+        XCTAssertTrue(stamped.lua.contains("local VERSION = '\(stamped.version)'\n"))
+        XCTAssertEqual(stamped.version, MA3Wire.stamped(core).version)
+        XCTAssertNotEqual(stamped.version, MA3Wire.stamped(core + " ").version)
     }
 
     func testPrefixes() {
@@ -145,7 +149,7 @@ final class MA3Tests: XCTestCase {
         _ = s.start(now: 0)
         _ = s.tick(now: 0)
         let hello = packets(s.tick(now: 0.2).send)
-        XCTAssertEqual(s.receive(reply(hello[0].id, "\(MA3Wire.coreVersion) 8800"), from: 8800, now: 0.3), [.event(.state(.connected))])
+        XCTAssertEqual(s.receive(reply(hello[0].id, "\(s.coreVersion) 8800"), from: 8800, now: 0.3), [.event(.state(.connected))])
     }
 
     func testAsksAgainThenGivesUp() {
