@@ -154,13 +154,13 @@ def wait_ready(limit=1000):
         im = win.grab()
         top = win.ocr(im.crop((0, 0, 1920, 170)))
         log("   top:", " | ".join(t for t, _, _ in top)[:400])
-        if find(top, r"End ?User ?Licen"):
+        if find(top, r"DO ?NOT ?agree"):  # the licence agreement, then the software agreement with the release notes
             # The owner of the repo has accepted this agreement and asked for it to be accepted here for them.
             yes = find(top, r"^\W*[Il1|] ?agree\W*$")
             agreed += 1
             light = win.brightness(im, *yes) if yes else 0
             stage("licence agreement", tries=agreed, agree_at=yes, label_brightness=light)
-            if agreed > 25:
+            if agreed > 40:
                 return False
             if yes and light > 170:
                 win.click(*yes)
@@ -180,8 +180,12 @@ def wait_ready(limit=1000):
         if words:
             log("   all:", " | ".join(t for t, _, _ in words)[:2500])
             shot("main")
-        at = find(words, CMDLINE)
-        if at or seen > 15:
+        low = win.ocr(im.crop((0, 880, 1920, 1040)))
+        at = find(low, CMDLINE)
+        log("   bottom:", at, " | ".join(t for t, _, _ in low)[:400])
+        if at:
+            at = (at[0], at[1] + 880)
+        if at or seen > 6:
             stage("main window", window=main_window(), cmdline=at)
             log(load())
             return True
