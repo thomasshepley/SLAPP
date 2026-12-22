@@ -10,8 +10,8 @@ local function read(p) local f = assert(io.open('../../Resources/MA3/' .. p)) lo
 -- The loader exactly as MA3Wire.swift sends it: pieces, then run.
 local function start(port, token)
   local out = {}
-  for l in read('boot.lua'):gmatch('[^\n]+') do
-    l = l:gsub('^%s+', '')
+  for line in read('boot.lua'):gmatch('[^\n]+') do
+    local l = line:gsub('^%s+', '')
     if l ~= '' and l:sub(1, 2) ~= '--' then out[#out + 1] = l end
   end
   local boot, n = table.concat(out, ' '), 0
