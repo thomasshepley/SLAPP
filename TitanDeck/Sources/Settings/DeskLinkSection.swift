@@ -8,6 +8,7 @@ struct DeskLinkSection: View {
     @ObservedObject var desk: DeskLink
     @ObservedObject var intensity: IntensityReader
     @ObservedObject var host: HostStore
+    @ObservedObject var routes: DeskRoutesStore
     @AppStorage(SettingsKeys.showMode) private var showMode = false
     @EnvironmentObject private var appState: AppState
 
@@ -21,6 +22,7 @@ struct DeskLinkSection: View {
                     .foregroundStyle(appState.keypadTypesOnDesk ? .green : .secondary)
                     .multilineTextAlignment(.trailing)
             }
+            .task(id: host.isPaired) { await routes.refresh() }
         } header: {
             Text("Keypad and Quick Keys")
         } footer: {
@@ -94,7 +96,7 @@ struct DeskLinkSection: View {
 
     private var typingStatus: String {
         if !appState.keypadOnDesk { return "Through Titan's WebAPI" }
-        if host.isPaired { return "Typed on the desk by TitanDeck Host" }
+        if host.isPaired { return DeskRoutesText.status(routes.routes) }
         if appState.rdp.state == .connected { return "Typed on the desk through the remote desktop (not confirmed)" }
         return "Through Titan's WebAPI: pair with TitanDeck Host to type on the desk"
     }

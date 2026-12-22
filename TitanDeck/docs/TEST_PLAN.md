@@ -287,6 +287,25 @@ the CITP lines from the Titan log (Copy) for Claude whatever happens.
 - [ ] Switch the Host to Show (Host 0.11+): the card stays, CITP stays linked
       and the deck still follows the desk's selection.
 
+## 5f2. Ways in to the desk (TitanDeck 0.47, Host 0.21)
+
+Neither new way has been tried on a real Titan. **Use a copy of your show.**
+Test mode, CITP linked (5f), Titan in front, nothing half typed on the desk.
+
+- [ ] Settings > Desk > Ways in to the desk: Typing is "In use".
+- [ ] **Find the best way in** > Test. The desk selects a fixture for Typing
+      and it says "Worked in ... ms". What does it say for Titan's own keys?
+      Did anything at all happen on the desk?
+- [ ] **Teach Titan the keys**: do the steps match what Titan shows? Does Send
+      fill in the universe and address (63000 and the key's)? Note what's
+      different. Teach 0 to 9 and Enter, then @, Thro, And and Exit.
+- [ ] Test again: what does it say for sACN keys, and how fast?
+- [ ] Use This One on a way that worked, then with another window in front of
+      Titan: 1 THRU 5 Enter, @ 50 Enter, a Groups key. All right on the desk,
+      no key missed or doubled? Press several Quick Keys quickly.
+- [ ] Copy the Titan log for Claude, whatever happened.
+- [ ] Afterwards: Use This One on Typing if anything was wrong.
+
 ## 5g. Slate Book (TitanDeck 0.27, Host 0.13)
 
 Logs the look on stage per slate and take, from Titan's sACN. Read only: it

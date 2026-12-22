@@ -19,7 +19,9 @@ TitanDeckHost/
 │                  TitanPatch (patch report CSV/XML/HTML), TitanPersonality + PersonalityLibrary (.d4),
 │                  Citp/ (CITP packets, PINF/FSEL/CAEX codecs, CitpAllowlist, CitpSession),
 │                  Slate/ (SlateNumbers, LookDiff, LookWatcher, SlateBook),
-│                  TitanRecipes (the ways TitanDeck's cue fade / Clear are tried on Titan 19)
+│                  TitanRecipes (the ways TitanDeck's cue fade / Clear are tried on Titan 19),
+│                  DeskRoutes (ways in to the desk's keypad: choice, router, self test's thinking),
+│                  TitanInputs / TriggerKeys (the keys by WebAPI / by sACN), Sacn/SacnKeyStream
 ├── src/Service/   net8.0-windows Windows service (LocalSystem): Kestrel API on
 │                  0.0.0.0:4431 (paired iPad) and 127.0.0.1:4432 (the Host window),
 │                  WindowsProbe (reads the PC), Fixer (applies fixes), Advertiser (mDNS),
@@ -29,7 +31,8 @@ TitanDeckHost/
 │                  PatchReader (newest patch report + personalities),
 │                  CitpService (CITP visualiser: UDP 4809 PLoc, TCP 4435; Test and Show),
 │                  SlateService (Slate Book from sACN, Data\SlateBook\<day>.json),
-│                  TitanActions (runs TitanRecipes on 4430, checks each, POST /api/v1/actions/*)
+│                  TitanActions (runs TitanRecipes on 4430, checks each, POST /api/v1/actions/*),
+│                  DeskRouteService + SacnKeySender (ways in to the desk, Data\deskroutes.json)
 ├── src/App/       net8.0-windows WPF tray app + dashboard; talks only to 127.0.0.1:4432
 ├── tests/Core.Tests/  xunit
 └── installer/     Inno Setup script
@@ -245,6 +248,44 @@ TitanDeckHost/
   over 2 s old when picked up, never picked up, Titan not the foreground
   window (`DeskKeys.IsTitanProcess`), or `SendInput` returning 0 (UIPI). Keep
   it all-or-nothing and never answer "typed" before the window says so.
+- **Ways in to the desk (Host 0.21): two more routes for `/desk/keys`, NOT
+  PROVEN ON A REAL TITAN 19.** Typing (above) stays the default and is
+  unchanged. `DeskRouteState` only lets another be chosen once its self test
+  has worked on that PC; a later miss puts it back to typing. `DeskLineRouter`
+  picks the way before any key goes out: a line with a key the chosen way
+  can't press is typed whole, and a long line's pieces (and its Exit) all go
+  the way the first did. A line that fails is reported in the same shape as
+  ever, **never sent again another way** (it could go in twice).
+  - `titanKeys` (`TitanInputs`, `TitanActions.PressKeys`): `Menu/InjectInput`
+    OnButtonDown / OnButtonUp. Ids are from macros Titan recorded.
+    `KeypadThrough.0` is inferred (only "KeypadThrough" was seen). And, Not,
+    "." and Backspace weren't found anywhere, so those lines are typed. Exit
+    is `Menu/ExitRootOrLatched`. The WebAPI is its own user on Titan 19, so
+    the keys may never reach the desk: the test keeps and puts back that
+    user's selection. Never `InjectPanelInput` (macros record it), never Clear.
+  - `sacnKeys` (`TriggerKeys`, `SacnKeyStream`, `SacnKeySender`): the Host's own
+    sACN universe (default 63000, priority 100), one address per key, for
+    Titan's Triggers window (System > Triggers, "Hardware" triggers, taught
+    with Learn). 40 packets a second, 3 down and 3 up per key (150 ms a key),
+    zeros to keep it alive, stream terminated 20 s after the last key.
+    **Never renumber the addresses**: taught desks would press wrong keys. The
+    universe is refused when it's in Titan's patch or something else sends it,
+    checked again on every line. `DmxUniverses.Ignore` keeps our own packets
+    out of the levels and the Slate Book. The packets go out on every adapter
+    (TTL 1), so another Titan on the network with the same triggers in its
+    show would press its keys too.
+  - Self test (`DeskRouteService.Test`, Test mode only): sends "fixture Enter"
+    for a fixture that isn't selected and watches `CitpService.Selection()`
+    until 2 s after the last key. worked / missed / cantTell; with no CITP
+    link nothing is sent. It only reads CITP. After a miss it sends Exit the
+    same way. Lines from the deck are refused while it runs.
+  - Paired: `GET desk/routes`, `POST desk/routes/test|choose`,
+    `POST desk/triggers/universe|send|taught`; all answer `DeskRoutesDto`.
+    Test and the triggers are refused in Show mode; a chosen way still works.
+  - Checked only on Linux against throwaway stand-in sockets (not in the
+    repo): the packets, calls, timing and test logic. Whether Titan takes
+    either, whether 3 packets is long enough for its triggers, and what its
+    Learn does with a universe this high are all unknown.
 - **No Fake Titan.** It was removed in Host 0.11.0 (and `fake_titan.py` with
   it) now testing is on a real Titan: don't bring it back. The installer only
   deletes its old firewall rule.

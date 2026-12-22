@@ -114,7 +114,8 @@ struct HostClient: Sendable {
     /// Host can't (its window isn't open, Titan isn't running, an older Host).
     /// Host 0.19 answers once its window has typed them (or says why not), so
     /// the wait covers the typing. True when the Host confirmed it typed them;
-    /// false from an older Host, which only says they were queued.
+    /// false from an older Host, which only says they were queued. Host 0.21
+    /// may press Titan's keys another way (`HostDeskRoutes`): same answer.
     @discardableResult
     func typeOnDesk(_ keys: [String]) async throws -> Bool {
         var request = try request("desk/keys", method: "POST")
@@ -124,6 +125,48 @@ struct HostClient: Sendable {
         let (data, response) = try await transport { try await Self.keysSession.data(for: request) }
         try check(response, body: data)
         return (try? HostAPI.decoder.decode(HostDeskKeysResponse.self, from: data))?.confirmed ?? false
+    }
+
+    // MARK: - The ways in to the desk (Host 0.21+)
+
+    /// The ways a keypad line can get to the desk, and how each did in its
+    /// self test. An older Host answers 404: it only types.
+    func deskRoutes() async throws -> HostDeskRoutes {
+        var request = try request("desk/routes")
+        request.timeoutInterval = 4
+        return try await send(request)
+    }
+
+    /// Selects a fixture on the desk one way and waits for the desk to show
+    /// it (Test mode). Throws when it couldn't be tried at all.
+    func testDeskRoute(_ id: String, fixture: Int?) async throws -> HostDeskRoutes {
+        try await routesPost("desk/routes/test", body: HostDeskRouteTestRequest(route: id, fixture: fixture), timeout: 25)
+    }
+
+    func chooseDeskRoute(_ id: String) async throws -> HostDeskRoutes {
+        try await routesPost("desk/routes/choose", body: HostDeskRouteChoiceRequest(route: id))
+    }
+
+    /// The sACN universe the Host presses Titan's keys on.
+    func setTriggerUniverse(_ universe: Int) async throws -> HostDeskRoutes {
+        try await routesPost("desk/triggers/universe", body: HostTriggerUniverseRequest(universe: universe))
+    }
+
+    /// One key's sACN address up and down once, for Learn in Titan's Triggers window.
+    func sendTrigger(_ key: String) async throws -> HostDeskRoutes {
+        try await routesPost("desk/triggers/send", body: HostTriggerSendRequest(key: key))
+    }
+
+    func setTriggerTaught(_ key: String, _ taught: Bool) async throws -> HostDeskRoutes {
+        try await routesPost("desk/triggers/taught", body: HostTriggerTaughtRequest(key: key, taught: taught))
+    }
+
+    private func routesPost<Body: Encodable>(_ path: String, body: Body, timeout: TimeInterval = 8) async throws -> HostDeskRoutes {
+        var request = try request(path, method: "POST")
+        request.timeoutInterval = timeout
+        request.httpBody = try HostAPI.encoder.encode(body)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        return try await send(request)
     }
 
     /// The desk's selection from the Host's CITP link (Host 0.9+).
