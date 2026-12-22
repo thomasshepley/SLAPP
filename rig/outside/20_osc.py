@@ -48,7 +48,7 @@ osc("/cmd", "SetUserVariable \"rigvar\" \"hello\"")
 print("plain command:", wait("GetVar(UserVars(), 'rigvar')", "hello"))
 
 print("\nlength of the whole command string -> did it run?")
-for size in (500, 1000, 1400, 2000, 4000, 8000, 16000, 32000, 60000, 65000):
+for size in (1000, 2000, 2020, 2036, 2040, 2044, 2048, 2052, 2100, 2500, 3000, 4000, 16000):
     head, tail = 'Lua "TD.n = #[[', ']]"'
     x = size - len(head) - len(tail)
     lua("TD.n = -1")

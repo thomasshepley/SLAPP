@@ -25,8 +25,8 @@ for _, n in ipairs{'ArtNet', 'sACN'} do
   if not col then out[n] = 'no data collection' else
     local before = #col:Children()
     local l = col:Append()
-    local want = n == 'sACN' and {LocalUniverse = 1, Amount = 2, sACNUniverse = 11, Mode = 'Output Multicast', Priority = 120, Enabled = 'Yes'}
-      or {LocalUniverse = 1, Amount = 2, ['Art-NetAbsolute'] = 11, Mode = 'Broadcast', Enabled = 'Yes'}
+    local want = n == 'sACN' and {LocalUniverse = 5, Amount = 2, sACNUniverse = 11, Mode = 'Output Multicast', Priority = 120, Enabled = 'Yes'}
+      or {LocalUniverse = 5, Amount = 2, ['Art-NetAbsolute'] = 11, Mode = 'Broadcast', Enabled = 'Yes'}
     for k, v in pairs(want) do l:Set(k, v) end
     out[n] = {before = before, after = #col:Children(), class = l:GetClass(), props = P.props(l)}
   end
@@ -36,7 +36,7 @@ return out
 print("universes:", lua("""
 local u = ShowData().LivePatch.DmxUniverses
 local t = {count = #u:Children(), one = P.props(u[1])}
-u[1]:Set('Request', 'On')
+u[5]:Set('Request', 'On') u[1]:Set('Request', 'On')
 t.request = tostring(u[1]:Get('Request', 1))
 u[1]:Set('Name', 'Rig uni')
 t.name = u[1].name
@@ -61,7 +61,7 @@ Cmd('Fixture 1 Thru 5 At 100')
 return {artnet = P.props(d.ArtNet), sacn = P.props(d.sACN)}
 """))
 time.sleep(1)
-print("dmx value 1.1:", lua("return {v = GetDMXValue(1, 1), granted = tostring(ShowData().LivePatch.DmxUniverses[1]:Get('Granted', 1)), params = P.props(Root().maNetSocket).PARAMETERCOUNT}"))
+print("dmx value 5.1:", lua("return {v = GetDMXValue(1, 5), granted = tostring(ShowData().LivePatch.DmxUniverses[5]:Get('Granted', 1)), params = P.props(Root().maNetSocket).PARAMETERCOUNT}"))
 for name, x in (("sACN", s), ("Art-Net", a)):
     x.settimeout(0.5)
     got, end = {}, time.time() + 4

@@ -129,6 +129,9 @@ def connect(token="rig1"):
                 lua(c + " return 1")
             port = lua("return TD.port")
         td.port = port
+        if not td.send("hi", timeout=4):
+            print("THE LINK DOES NOT ANSWER; socket:", lua("return TD and TD.u and {TD.u:getsockname()} or 'no TD'"))
+            raise SystemExit(3)
     if not lua("return TD.ops ~= nil"):
         print("core ->", td.run(open(TD_DIR + "core.lua", encoding="utf-8").read()))
     return td

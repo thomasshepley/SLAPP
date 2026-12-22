@@ -18,7 +18,7 @@ step('appearance props', function()
   return r, Cmd('Assign Appearance 1 At Sequence 1'), P.props(a)
 end)
 step('exec page', function() local p = CurrentExecPage() return p, p.name, p.No end)
-step('an executor, every property', function() return P.props(GetExecutor(201)) end)
+step('an executor, every property', function() local r = {} for i, v in ipairs{GetExecutor(201)} do r[i] = tostring(v) end for _, e in ipairs(CurrentExecPage():Children()) do if e.No == 201 then return r, P.props(e) end end return r end)
 step('executors', function()
   local t = {}
   for _, e in ipairs(CurrentExecPage():Children()) do

@@ -19,8 +19,16 @@ for n in (1400, 8000, 32000, 65000):
     except OSError as e:
         got = str(e)
     print("datagram", n, r, "received", got)
+print("what each kind of bind gives, and whether an IPv4 datagram gets in:")
+for n, (make, addr) in enumerate((("udp", "*"), ("udp", "0.0.0.0"), ("udp4", "*"), ("udp4", "0.0.0.0"), ("udp6", "*"))):
+    p = 9130 + n
+    print("  ", make, addr, lua(f"local u = require('socket').{make}() u:settimeout(0) local a, b = u:setsockname('{addr}', {p}) RIGU = u return {{tostring(a), tostring(b), u:getsockname()}}"), end=" ")
+    x = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    x.sendto(b"ping", ("127.0.0.1", p))
+    time.sleep(0.1)
+    print("->", lua("local d, ip = RIGU:receivefrom() RIGU:close() return {tostring(d), tostring(ip)}"))
 print("bind + Timer:", lua("""
-local u = require('socket').udp()
+local u = require('socket').udp4()
 local a = {u:setsockname('*', 9123)}
 u:settimeout(0)
 local e = {u:receivefrom()}
@@ -47,7 +55,7 @@ rtt.sort()
 print(f"echo round trip over a 10 ms Timer: median {statistics.median(rtt):.1f} ms, 95% {rtt[190]:.1f}, max {rtt[-1]:.1f}")
 print(lua("RIGstop = true RIGU:close() return 'closed'"))
 print("tcp server:", lua("""
-local srv, e = require('socket').bind('*', 9124)
+local srv, e = require('socket').bind('0.0.0.0', 9124)
 if not srv then return e end
 srv:settimeout(0)
 RIGT = srv

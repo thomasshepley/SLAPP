@@ -180,11 +180,11 @@ def wait_ready(limit=1000):
         if words:
             log("   all:", " | ".join(t for t, _, _ in words)[:2500])
             shot("main")
-        low = win.ocr(im.crop((0, 880, 1920, 1040)))
+        low = win.ocr(im.crop((0, 760, 1920, 860)))
         at = find(low, CMDLINE)
         log("   bottom:", at, " | ".join(t for t, _, _ in low)[:400])
         if at:
-            at = (at[0], at[1] + 880)
+            at = (at[0], at[1] + 760)
         if at or seen > 6:
             stage("main window", window=main_window(), cmdline=at)
             log(load())
@@ -318,6 +318,8 @@ def main():
     files = sorted(glob.glob(HERE + "/probes/*.lua") + glob.glob(HERE + "/outside/*.py") + glob.glob(HERE + "/outside/*.ps1"),
                    key=os.path.basename)
     restarts = 0
+    skip = open(HERE + "/skip.txt").read().split() if os.path.exists(HERE + "/skip.txt") else []  # answered already
+    files = [p for p in files if os.path.splitext(os.path.basename(p))[0] not in skip]
     for p in files:
         if time.time() > DEADLINE - 20:
             stage("out of time", skipped=os.path.basename(p))

@@ -15,7 +15,7 @@ if TD and TD.live then
  if so.gettime()-TD.at<2 then TD.add(T) return end
  pcall(TD.close)
 end
-local u=so.udp()
+local u=so.udp4()
 u:settimeout(0)
 local port
 for i=P,P+7 do if u:setsockname('*',i) then port=i break end end
