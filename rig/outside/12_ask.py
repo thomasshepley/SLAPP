@@ -26,7 +26,7 @@ def send(op, b="", timeout=5):
 def ask():
     st = td.want("st", 0.8).get("st")
     j = json.loads(st) if st else {}
-    return {k: j.get(k) for k in ("ask", "line", "last", "selected")} if j else st
+    return {k: j.get(k) for k in ("ask", "answers", "line", "selected")} if j else st
 
 
 say("prepare", td.js("return {Cmd('Fixture 111 Thru 113 At 100'), Cmd('Store Sequence 31 \"Flash me\" /NoConfirmation'), Cmd('ClearAll'), Cmd('Assign Sequence 31 At Page 1.205')}"))
@@ -54,9 +54,16 @@ for button in ("Merge", "Cancel"):
     say("0.4 s after fader and cmd", lua(LINE))
     say("name of Sequence 31", lua("return ObjectList('Sequence 31')[1].name"))
     say("what it is", lua("local m = GetTopModal() local p = m:Parent() return {m:GetClass(), m.name, p and p:GetClass(), p and p.name}"))
-    # The web remote doesn't show it (another user's screen), so it's answered the way the app could: over the link.
-    say(f"{button}, pressed over our own link", td.js(PRESS % button))
+    q = ask()["ask"]
+    print("-- answers that must be refused; the question has to stay open")
+    send("answer", "Store to Group 9 'Other': Please choose store mode.\n" + button)
+    send("answer", q + "\nLoad Defaults")
+    say("question", "open" if lua(TEXTS) != "none" else "CLOSED"), say("Group 1", lua(G % 1))
+    print("-- the real one")
+    send("answer", q + "\n" + button)
     time.sleep(1)
+    print("-- the same again, now it's gone")
+    send("answer", q + "\n" + button)
     say("question", lua(TEXTS)), say("ask", ask())
     say("Group 1 after (8 = merged, 3 = as it was)", lua(G % 1))
     say("1 s after the answer", lua(LINE)), say("name of Sequence 31", lua("return ObjectList('Sequence 31')[1].name"))
@@ -74,40 +81,5 @@ for button in ("Merge", "Cancel"):
     say("after CLEAR three times", lua(LINE))
     send("ma", "1"), send("ma", "0")
 shot("ask-end")
-print("===== time from key to its reply, 50 times each, ms")
-for op, b in (("hi", ""), ("key", "NUM1"), ("bank", "1"), ("tap", "Group 1|Group 1")):
-    if op == "tap":
-        td.send("key", "ESC"), td.send("cmd", "ClearAll")
-        time.sleep(0.4)
-    t, lost = [], 0
-    for _ in range(50):
-        a = time.perf_counter()
-        if td.send(op, b, timeout=3):
-            t.append((time.perf_counter() - a) * 1000)
-        else:
-            lost += 1
-    t.sort()
-    if t:
-        print(f"{op} {b}: least {t[0]:.0f}, median {t[len(t) // 2]:.0f}, 90% under {t[int(len(t) * .9)]:.0f}, most {t[-1]:.0f}, unanswered {lost}")
-    if op == "key":
-        say("line", str((lua(LINE) or {}).get("line"))), print("digits on it:", len(str((lua(LINE) or {}).get("line")).strip()))
-td.send("key", "ESC"), td.send("cmd", "ClearAll")
-time.sleep(0.5)
-for asking in (False, True):
-    print("===== the app goes quiet with a flash held, " + ("a question open" if asking else "and MA held, no question"))
-    say("press", td.send("press", "1.205"))
-    if asking:
-        td.send("cmd", "Fixture 1 Thru 5")
-        time.sleep(0.3)
-        send("key", "STORE"), send("tap", "Group 1|Group 1")
-    else:
-        send("ma", "1")
-    say("held", lua(LINE))
-    time.sleep(14)
-    say("after 14 s of quiet", lua(LINE)), say("question", lua(TEXTS)), say("link still running", lua("return tostring(TD.live)"))
-    answer(["Cancel"], 4)
-    say("after Cancel", lua(LINE))
-    time.sleep(2)
-    td = connect()
-    say("hi after connecting again", td.send("hi"))
+shot("ask-end")
 answer(["Cancel", "Ok", "OK"], 4)

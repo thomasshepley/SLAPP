@@ -124,26 +124,37 @@ local function level(h, token)
   if type(v) == 'number' then return math.floor(v * 10 + 0.5) / 10 end
 end
 
--- The question the console has open on its screen (Overwrite or Merge?), in
--- its own words, or nil.
+-- What's open over everything on the console's screen, if it's a question:
+-- its words, and its buttons as { text, button }. The calculator an encoder
+-- opens and the Add Window dialog aren't: keys carry on past those.
 local function question()
   local m = try(function() return (GetTopModal()) end)
-  if m == nil then return nil end
-  local function words(o, depth)
-    local t = tostring(shown(o, 'Text') or ''):gsub('%s+', ' '):match('^ ?(.-) ?$')
-    if t ~= '' then return t end
-    if depth > 0 then
-      for _, c in ipairs(children(o)) do
-        t = words(c, depth - 1)
-        if t then return t end
+  if m == nil or class(m) == 'NumericInput' or field(m, 'name') == 'AddWindowDialog' then return nil end
+  local words, buttons = {}, {}
+  local function walk(o, depth)
+    for _, c in ipairs(try(function() return o:UIChildren() end) or children(o)) do
+      local kind = class(c)
+      local t = tostring(field(c, 'Text') or ''):gsub('%s+', ' '):match('^ ?(.-) ?$')
+      if t ~= '' and try(function() return c:IsVisible() end) ~= false then
+        if kind == 'Button' then
+          if not t:find('Defaults$') then buttons[#buttons + 1] = { text = t, button = c } end
+        elseif kind == 'TitleButton' or not kind:find('Button$') then words[#words + 1] = t end
       end
+      if depth > 0 then walk(c, depth - 1) end
     end
   end
-  return try(words, m, 6) or 'A question'
+  try(walk, m, 8)
+  return words[1] and table.concat(words, ': ', 1, math.min(#words, 3)) or 'A question', buttons, m
 end
 
 local function status()
   local line = CmdObj()
+  local ask, buttons = question()
+  local answers
+  if ask then
+    answers = {}
+    for i, b in ipairs(buttons) do answers[i] = b.text end
+  end
   local out = {
     show = try(function() return tostring((Root().MANetSocket:Get('ShowFile'))) end),
     user = field(CurrentUser(), 'name'),
@@ -159,7 +170,7 @@ local function status()
     ma = onOff(shown(Root(), 'MASTATE')),
     unsaved = try(NeedShowSave) and true or nil,
     keys = D.keyNote,
-    ask = question(),
+    ask = ask, answers = answers,
   }
   local preview = shown(field(CurrentProfile(), 'Environments'), 'ActiveEnvironment')
   out.preview = preview ~= nil and preview:lower():find('preview', 1, true) ~= nil or false
@@ -391,7 +402,28 @@ local function run(line)
   if D.stuck or question() then CmdIndirect(line) else Cmd(line) end
 end
 local function busy()
-  return 'The console is asking something: ' .. (question() or 'a question') .. '. Answer it on the console\'s screen first.'
+  return 'The console is asking something: ' .. (question() or 'a question') .. '. Answer it first.'
+end
+
+-- One of the question's own buttons, pressed for the app: MA's web remote
+-- doesn't show these. 'question<newline>button', so an answer never lands on
+-- another question that has taken its place.
+function ops.answer(_, b)
+  local asked, choice = b:match('^(.*)\n(.*)$')
+  local now, buttons, m = question()
+  if not now or now ~= asked then error('The console isn\'t asking that any more.', 0) end
+  for _, x in ipairs(buttons) do
+    if x.text == choice then
+      local r, d = try(function() return (x.button:Get('AbsRect')) end), try(function() return m:GetDisplayIndex() end)
+      if not r or not d then break end
+      Mouse(d, 'move', math.floor(r.x + r.w / 2), math.floor(r.y + r.h / 2))
+      local ok = pcall(Mouse, d, 'press', 'Left')
+      Mouse(d, 'release', 'Left')
+      if not ok then break end
+      return ''
+    end
+  end
+  error('That button couldn\'t be pressed from here. Answer it on the console\'s screen.', 0)
 end
 
 -- A whole command line, run on a later frame, so one that opens a question on
