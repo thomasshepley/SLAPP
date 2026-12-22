@@ -19,13 +19,23 @@ def osc(addr, text, port=8000):
     s.close()
 
 
-def loader(port, token):
+def loader(port, token, size=800):
+    """The commands that start it, as the app sends them: boot.lua in pieces, then run."""
     out = []
     for l in open(TD_DIR + "boot.lua", encoding="utf-8").read().split("\n"):
         l = l.strip()
         if l and not l.startswith("--"):
             out.append(l)
-    return " ".join(out).replace("@PORT@", str(port)).replace("@TOKEN@", token)
+    boot = " ".join(out)
+    ps = [boot[i:i + size] for i in range(0, len(boot), size)]
+    c = [f"TDB=TDB or {{}} TDB[{n}]=[==[{p}]==]" for n, p in enumerate(ps, 1)]
+    return c + [f"local t=TDB TDB=nil if t and #t=={len(ps)} then load(table.concat(t))({port},'{token}') end"]
+
+
+def start(port, token):
+    for c in loader(port, token):
+        osc("/cmd", f'Lua "{c}"')
+        time.sleep(0.03)
 
 
 class TD:
@@ -110,14 +120,15 @@ def connect(token="rig1"):
     port = lua("return TD and TD.live and TD.port or 0")
     td = TD(token, port or 8800)
     if not port or not td.send("hi", timeout=2):
-        osc("/cmd", 'Lua "' + loader(8800, token) + '"')
+        start(8800, token)
         time.sleep(1.5)
         port = lua("return TD and TD.live and TD.port or 0")
         if not port:
-            open("C:/rig/state/td_line.lua", "w").write(loader(8800, token))
-            port = lua("dofile('C:/rig/state/td_line.lua') return TD.port")
-            print("(OSC did not load it; loaded from a file)")
+            print("(OSC did not load it; loading it through the rig)")
+            for c in loader(8800, token):
+                lua(c + " return 1")
+            port = lua("return TD.port")
         td.port = port
-    if not lua("return TD.v == 1"):
+    if not lua("return TD.ops ~= nil"):
         print("core ->", td.run(open(TD_DIR + "core.lua", encoding="utf-8").read()))
     return td

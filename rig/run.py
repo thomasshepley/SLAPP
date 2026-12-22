@@ -73,6 +73,9 @@ def install():
         if int(time.time() - t) % 30 == 29:
             log("installing", [(w["title"], w["cls"]) for w in win.windows() if w["title"]])
             shot("installing")
+            no = find(win.ocr(win.grab()), r"^don.?t install this driver")
+            if no:  # the USB wing driver: nothing here needs it
+                win.click(*no)
     for _ in range(60):  # the silent installer can return before it is finished
         if os.path.exists(BIN + "\\app_system.exe") and os.path.exists(BIN + "\\" + APP):
             break
@@ -111,6 +114,10 @@ def wait_ready(limit=420):
             shot("start")
             log(sorted(set(procs().values())), state)
             log("   ocr:", txt[:1500])
+        fatal = [w for w in ma_windows() if re.search(r"initialization error", w["title"], re.I)]
+        if fatal:
+            stage("onPC refuses to start", title=fatal[0]["title"])
+            return False
         if re.search(r"requirement", txt, re.I) and find(words, r"^yes$"):
             tick = find(words, r"show.*(this )?message|again")
             if tick:

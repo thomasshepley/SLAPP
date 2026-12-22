@@ -44,6 +44,20 @@ jobs:
           Expand-Archive C:\rig\dl\grandMA3_onPC_win_v2.5.1.1.zip C:\rig\dl\x
           Remove-Item C:\rig\dl\*.zip
           Get-ChildItem C:\rig\dl\x -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+      - name: Software Vulkan (Mesa lavapipe), onPC draws with Vulkan and the runner has no GPU
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = 'C:\rig\mesa.7z'
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.2.8/mesa3d-26.2.8-release-msvc.7z -OutFile $f
+          $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne 'e4d6da116961fc5ab94c0b94ec3717a2f1c6fb93571d39f7544a20bb56c13c53') { throw "wrong hash $h" }
+          7z x $f -oC:\lavapipe x64 -y | Out-Null
+          Remove-Item $f
+          $icd = (Get-ChildItem C:\lavapipe -Recurse -Filter lvp_icd*.json)[0].FullName
+          Get-Content $icd
+          New-Item -Force HKLM:\SOFTWARE\Khronos\Vulkan\Drivers | Out-Null
+          New-ItemProperty -Force HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Name $icd -PropertyType DWord -Value 0 | Out-Null
       - name: Rig
         shell: pwsh
         env:

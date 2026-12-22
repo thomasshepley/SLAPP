@@ -1,21 +1,26 @@
 -- TitanDeck's way in to a grandMA3: the first and only thing sent over OSC.
--- The app strips the comments, joins the lines, fills in PORT and TOKEN and
--- sends it as one command: /cmd "Lua '...'". It opens a small UDP port on the
--- console; everything after that (core.lua included) comes over that port, so
--- the operator's command history isn't filled with TitanDeck's messages.
--- Rules for this file: no double quotes, no percent signs outside patterns,
--- whole-line comments only, and nothing that waits: this runs on the thread
--- that draws the console's screens.
-local P,T=@PORT@,'@TOKEN@'
-if TD and TD.live and TD.add then TD.add(T) return end
+-- The app strips the comments, joins the lines and sends it in a few pieces
+-- (MA3Wire.swift), then runs it with the port to try and this device's token.
+-- It opens a small UDP port on the console; everything after that (core.lua
+-- included) comes over that port, so the operator's command history isn't
+-- filled with TitanDeck's messages.
+-- Rules for this file: no double quotes, no dollar signs (a console variable)
+-- and no ]==] (they would end the command it travels in), whole-line comments
+-- only, and nothing that waits: this runs on the thread that draws the
+-- console's screens.
+local P,T=...
 local ok,so=pcall(require,'socket')
 if not ok then Printf('TitanDeck: this console has no network library') return end
+if TD and TD.live then
+ if so.gettime()-TD.at<2 then TD.add(T) return end
+ pcall(TD.close)
+end
 local u=so.udp()
 u:settimeout(0)
 local port
 for i=P,P+7 do if u:setsockname('*',i) then port=i break end end
 if not port then u:close() Printf('TitanDeck: no free port') return end
-local D={u=u,so=so,port=port,live=true,v=0,c={},parts={},started=so.gettime()}
+local D={u=u,so=so,port=port,live=true,v=0,c={},parts={},at=so.gettime()}
 TD=D
 function D.add(t) if not D.c[t] then D.c[t]={seen=so.gettime(),re={},order={}} end end
 function D.out(c,q,i,n,k,s) if c.ip then D.u:sendto('TD1 '..q..' '..i..' '..n..' '..k..' '..s,c.ip,c.port) end end
@@ -27,7 +32,7 @@ end
 function D.op(c,o,b)
  if o=='hi' then return tostring(D.v)..' '..D.port end
  if o=='put' then
-  local i,n,s=b:match('^(%d+) (%d+) (.*)$')
+  local i,n,s=b:match('^(%d+) (%d+) (.*)')
   if i=='1' then D.parts={} end
   D.parts[tonumber(i)]=s
   return i
@@ -59,10 +64,11 @@ function D.close() D.live=false for t in pairs(D.c) do D.drop(t) end D.u:close()
 function D.tick()
  if not D.live then return end
  local now=so.gettime()
+ D.at=now
  for _=1,60 do
   local m,ip,p=D.u:receivefrom()
   if not m then break end
-  local t,q,o,b=m:match('^TD1 (%w+) (%d+) (%w+) ?(.*)$')
+  local t,q,o,b=m:match('^TD1 (%w+) (%d+) (%w+) ?(.*)')
   local c=t and D.c[t]
   if c then c.seen=now c.ip=ip c.port=p D.rx(c,q,o,b) end
  end

@@ -4,28 +4,19 @@ import json
 import time
 
 from rigctl import lua, out
-from td import TD, loader, osc
+from td import TD, connect, loader, osc, start
 
-line = loader(8800, "rig1")
-cmd = f'Lua "{line}"'
-print("loader", len(line), "bytes, whole command", len(cmd), "UDP payload", len(cmd) + 12)
+cmds = loader(8800, "rig1")
+print("sizes of the OSC commands:", [len(c) + 6 for c in cmds])
 t = time.time()
-osc("/cmd", cmd)
+start(8800, "rig1")
 td = TD("rig1", 8800)
 r = td.send("hi", timeout=8)
 print("hi ->", r, "after", round(time.time() - t, 2), "s")
 if not r:
-    print("TD now:", lua("return {TD = TD ~= nil, live = TD and TD.live, port = TD and TD.port}"), "last command:", lua("return CmdObj().lastcommand"))
-    for p in range(8801, 8808):
-        td.port = p
-        if td.send("hi", timeout=1):
-            print("answers on", p)
-            break
-    else:
-        print("falling back to loading it from a file, so the rest can be tried")
-        open("C:/rig/state/td_line.lua", "w").write(line)
-        print(lua("dofile('C:/rig/state/td_line.lua') return TD.port"))
-        td.port = lua("return TD.port")
+    print("TD now:", lua("return {TD = TD ~= nil, live = TD and TD.live, port = TD and TD.port, TDB = TDB ~= nil}"), "last command:", lua("return CmdObj().lastcommand"))
+    td = connect("rig1")
+print("a second device on a second start:", start(8800, "rig2") or TD("rig2", td.port).send("hi", timeout=5))
 t = time.time()
 print("core.lua ->", td.run(open("C:/rig/files/td/core.lua", encoding="utf-8").read()), round(time.time() - t, 2), "s")
 print("hi ->", td.send("hi"))
@@ -84,5 +75,10 @@ for k, v in got.items():
     open(out(f"td/empty-show-{k}.json"), "w", encoding="utf-8").write(v)
 print("tick with everything wanted:", frames(14), "zero-Timers a second;", td.js(READ))
 td.js(RESET)
+one = " ".join(l.strip() for l in open("C:/rig/files/td/boot.lua", encoding="utf-8").read().split("\n") if l.strip() and not l.strip().startswith("--"))
+print("the whole boot.lua as ONE command,", len(one) + 40, "bytes:")
+osc("/cmd", f'Lua "RIG1=load([==[{one}]==]) and #[==[{one[:10]}]==]"')
+time.sleep(1)
+print("   compiled:", lua("return RIG1"))
 print("handing over on port", td.port)
 open("C:/rig/state/td_port.txt", "w").write(str(td.port))

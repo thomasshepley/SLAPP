@@ -69,3 +69,8 @@ def lua(code, timeout=30):
         if l.startswith("="):
             return json.loads(l[1:])
     raise RuntimeError(t)
+
+
+def shot(label):
+    import win
+    win.grab().convert("RGB").save(out(f"shots/x-{label}.jpg"), quality=82)
