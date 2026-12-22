@@ -62,7 +62,7 @@ struct ConsolePlaybacksPanel: View {
             ForEach(rows, id: \.base) { row in
                 HStack(spacing: 6) {
                     ForEach(start ..< start + columns, id: \.self) { column in
-                        cell(row, column: column, items: items)
+                        cell(row, column: column, items: items, tall: height > 300)
                     }
                 }
                 .frame(maxHeight: row.hasFader ? .infinity : 52)
@@ -71,14 +71,14 @@ struct ConsolePlaybacksPanel: View {
     }
 
     @ViewBuilder
-    private func cell(_ row: ConsoleWing.Row, column: Int, items: [Int: ConsoleExecutors.Item]) -> some View {
+    private func cell(_ row: ConsoleWing.Row, column: Int, items: [Int: ConsoleExecutors.Item], tall: Bool) -> some View {
         let number = row.base + column
         if column > ConsoleWing.lastColumn {
             Color.clear
         } else if let item = ConsoleWing.item(number, in: items) {
             VStack(spacing: 4) {
                 // grandMA2 faders have two more buttons above them.
-                if height > 300, let more = item.more {
+                if tall, let more = item.more {
                     ForEach(more.indices.reversed(), id: \.self) { index in
                         ConsolePushButton(tint: .gray) {
                             Text(more[index]).font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.7).padding(2)
