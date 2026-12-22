@@ -1,0 +1,56 @@
+name: MA3 rig
+
+# Runs grandMA3 onPC on a Windows runner and drives it with rig/run.py.
+# Only this throwaway branch triggers it. The installer is downloaded fresh from
+# MA's site each run and never leaves the runner: no cache, no artifact.
+on:
+  push:
+    branches: ['claude/ma3-rig']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ma3-rig
+  cancel-in-progress: true
+
+jobs:
+  rig:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        shell: pwsh
+        run: |
+          pip install --quiet pillow numpy rapidocr-onnxruntime
+          New-Item -ItemType Directory -Force C:\rig\node, C:\rig\dl, C:\rig\out | Out-Null
+          Copy-Item rig\lib\*.js C:\rig\node\
+          Set-Location C:\rig\node
+          npm init -y | Out-Null
+          npm install --silent playwright@1.56.1
+      - name: Download onPC from MA (EULA accepted by the repo owner)
+        shell: pwsh
+        working-directory: C:\rig\node
+        run: |
+          node download.js C:\rig\dl
+          Expand-Archive C:\rig\dl\grandMA3_onPC_win_v2.5.1.1.zip C:\rig\dl\x
+          Remove-Item C:\rig\dl\*.zip
+          Get-ChildItem C:\rig\dl\x -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+      - name: Rig
+        shell: pwsh
+        env:
+          PYTHONUTF8: '1'
+        run: python -u rig/run.py
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rig-results
+          path: C:\rig\out
+          retention-days: 14
