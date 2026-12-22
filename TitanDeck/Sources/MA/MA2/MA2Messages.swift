@@ -166,6 +166,8 @@ struct MA2Slot: Equatable {
     var on: Bool
     var width: Int
     var button: String?
+    /// The two over a fader, the lower first.
+    var more: [String]?
     var fader: String?
     /// 0-1.
     var level: Double?
@@ -193,6 +195,8 @@ struct MA2Slot: Equatable {
             one.number += offset
             one.width = 1
             one.button = block.text("button1").nonEmpty
+            let more = [block.text("button2"), block.text("button3")]
+            one.more = more.contains { !$0.isEmpty && $0 != "Empty" } ? more.map { $0 == "Empty" ? "" : $0 } : nil
             if let fader = block["fader"] as? [String: Any], let top = fader.double("max"), top > 0 {
                 let bottom = fader.double("min") ?? 0
                 one.fader = (fader["tt"] as? String)?.nonEmpty

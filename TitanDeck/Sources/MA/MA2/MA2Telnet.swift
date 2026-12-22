@@ -159,6 +159,11 @@ struct MA2Telnet {
             return command.isEmpty ? [] : [line(command)]
         case .key(let key):
             return try press(key)
+        case .tap(let pool, let number):
+            let command = MA2Readings.tap(pool, number, waiting: typed.text)
+            typed = MA2CommandLine()
+            status.line = ""
+            return [line(command), .event(.status(status))]
         case .ma(let down):
             guard down != maDown else { return [] }
             maDown = down

@@ -263,6 +263,12 @@ enum ConsoleCommands {
         return "\(word) Sequence \(sequence)"
     }
 
+    /// The page before or after. grandMA2 doesn't say which it's on, so it's
+    /// asked for the next one along.
+    static func page(_ step: Int, from page: Int) -> String {
+        page > 0 ? "Page \(max(1, page + step))" : "Page \(step < 0 ? "-" : "+")"
+    }
+
     static func goTo(cue: String, sequence: Int, on kind: ConsoleKind) -> String {
         kind == .ma3 ? "Goto Sequence \(sequence) Cue \(cue)" : "Goto Cue \(cue) Sequence \(sequence)"
     }
@@ -318,7 +324,7 @@ enum ConsolePress {
     /// something always may.
     static func mayGo(_ request: ConsoleRequest, waited: TimeInterval) -> Bool {
         switch request {
-        case .executor(_, _, down: false), .ma(false): true
+        case .executor(_, _, _, down: false), .ma(false): true
         default: waited <= tooOld
         }
     }
@@ -326,7 +332,7 @@ enum ConsolePress {
     /// Requests in the same line wait for each other; the rest don't.
     static func queue(_ request: ConsoleRequest) -> String {
         switch request {
-        case let .executor(page, number, _): "executor \(page).\(number)"
+        case let .executor(page, number, _, _): "executor \(page).\(number)"
         case let .fader(page, number, _, _): "fader \(page).\(number)"
         case .turn: "turn"
         default: "keys"

@@ -16,7 +16,7 @@ enum MA2Readings {
     static func item(_ slot: MA2Slot) -> ConsoleExecutors.Item {
         ConsoleExecutors.Item(
             n: slot.number, name: slot.name, class: className(slot.kind), object: Int(slot.object),
-            key: slot.button == "Empty" ? nil : slot.button, fader: slot.fader, colour: slot.colour,
+            key: slot.button == "Empty" ? nil : slot.button, more: slot.more, fader: slot.fader, colour: slot.colour,
             width: slot.width, on: slot.on, level: slot.level.map { ($0 * 1000).rounded() / 10 })
     }
 
@@ -30,6 +30,21 @@ enum MA2Readings {
         if letters[0] == " ", ["N", "P", "A"].contains(letters[1]) { return "Group" }
         if letters[0] != " ", letters[1] == "T" || letters[1] == " " { return "Sequence" }
         return nil
+    }
+
+    // MARK: Pools
+
+    /// Numbers to tap, as the console doesn't share its pools.
+    static func pool(_ kind: String) -> ConsolePool {
+        ConsolePool(kind: kind, name: kind, items: (1...100).map { ConsolePool.Item(n: $0, name: "") }, numbersOnly: true)
+    }
+
+    /// Finishes the command that's waiting, or uses the thing tapped.
+    static func tap(_ pool: String, _ number: Int, waiting: String) -> String {
+        let object = pool.hasPrefix("Preset ") ? "\(pool).\(number)" : "\(pool) \(number)"
+        if !waiting.isEmpty { return "\(waiting) \(object)" }
+        if pool.hasPrefix("Preset ") { return "At \(object)" }
+        return pool == "Sequence" ? "Select \(object)" : object
     }
 
     // MARK: Cues

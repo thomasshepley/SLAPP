@@ -34,6 +34,11 @@ briefly when they come up, and keep it conversational.
   keyboard's left Shift.
 - **Presses never arrive late.** `ConsolePress`: anything that has waited over a second is dropped and said so, except
   letting go. A device that goes quiet for 12 s has its held executors and MA key let go by the console.
+- **grandMA2** (`MA/MA2/`, never tried on a console): its web remote's websocket (`ws://host/?ma=1`), with telnet 30000
+  as the fallback (commands and keys only). Setup on the console: Remotes = Login Enabled, a user other than
+  Administrator, three remotes at most. It doesn't say which page it's on (page 0 = the console's page), shares no pool
+  contents (tiles are numbers) and only the previous, current and next cue. Anything held is let go of before a page
+  change made from the app; one changed on the console itself could still leave a Flash on.
 - Tests: `Tools/ma3-test/run.lua` (`lua5.4 run.lua` in that folder; also a CI job) runs the console code against
   `mock.lua`. The mock proves logic, not the console.
 - MA's software, libraries, images and show files never go in this repo (it's public).

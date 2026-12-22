@@ -20,7 +20,7 @@ struct ConsoleCuesPanel: View {
                 list(sequence)
                 transport(sequence)
             } else {
-                Text(store.state.isConnected ? "Select a sequence on the console and its cues show here." : "Connect to the console to see its cues.")
+                Text(store.executors.why ?? (store.state.isConnected ? "Select a sequence on the console and its cues show here." : "Connect to the console to see its cues."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

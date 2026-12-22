@@ -76,7 +76,8 @@ final class MA2Link: ConsoleLink {
     }
 
     func pool(_ kind: String) async throws -> ConsolePool {
-        throw ConsoleError("grandMA2 doesn't share its pools with other devices. Type the number instead.")
+        guard session?.isLive == true || telnet?.isLive == true else { throw ConsoleError("Not connected to the console.") }
+        return MA2Readings.pool(kind)
     }
 
     // MARK: Staying connected

@@ -96,6 +96,8 @@ struct ConsoleExecutors: Codable, Equatable {
         var object: Int?
         /// What its button and fader do: "Go+", "Flash", "Master", "Temp"...
         var key: String?
+        /// Its other buttons, bottom to top (a grandMA2 fader has two over it).
+        var more: [String]?
         var fader: String?
         var colour: String?
         var width: Int?
@@ -105,6 +107,8 @@ struct ConsoleExecutors: Codable, Equatable {
         var id: Int { n }
     }
 
+    /// 0 is "the page the console's on", where it doesn't say which that is
+    /// (grandMA2). Sent back as it is, it presses what's shown.
     var page: Int = 1
     var items: [Item] = []
     var why: String?
@@ -169,6 +173,8 @@ struct ConsolePool: Codable, Equatable {
     var name: String
     var items: [Item] = []
     var more: Bool?
+    /// The console can't say what's in it, so these are only numbers.
+    var numbersOnly: Bool?
 }
 
 /// Something the app asks the console to do.
@@ -182,8 +188,9 @@ enum ConsoleRequest: Equatable {
     case tap(pool: String, number: Int)
     /// The MA key, held down (true) or let go.
     case ma(Bool)
-    /// An executor's button, down then up, so Flash and Temp work.
-    case executor(page: Int, number: Int, down: Bool)
+    /// An executor's button, down then up, so Flash and Temp work. `button` is
+    /// 0, or 1 and 2 for the others in `Item.more`.
+    case executor(page: Int, number: Int, button: Int = 0, down: Bool)
     /// An executor's fader, 0-100. `function` is what it's set to
     /// ("Master", "Temp"...), nil for master.
     case fader(page: Int, number: Int, function: String?, level: Double)

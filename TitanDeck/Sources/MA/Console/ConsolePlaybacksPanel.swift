@@ -25,11 +25,11 @@ struct ConsolePlaybacksPanel: View {
 
     private func header(start: Int, columns: Int) -> some View {
         HStack(spacing: 10) {
-            step("chevron.left", "Page before") { store.run("Page \(max(1, store.executors.page - 1))") }
-            Text("Page \(store.executors.page)" + (store.status.pageName.map { " - \($0)" } ?? ""))
+            step("chevron.left", "Page before") { store.run(ConsoleCommands.page(-1, from: store.executors.page)) }
+            Text(store.executors.page > 0 ? "Page \(store.executors.page)" + (store.status.pageName.map { " - \($0)" } ?? "") : "Console's page")
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
-            step("chevron.right", "Next page") { store.run("Page \(store.executors.page + 1)") }
+            step("chevron.right", "Next page") { store.run(ConsoleCommands.page(1, from: store.executors.page)) }
             Spacer(minLength: 0)
             if let grand = store.masters.grand?.level, grand < 100 {
                 Label("GM \(Int(grand))%", systemImage: "exclamationmark.circle.fill")
@@ -77,6 +77,19 @@ struct ConsolePlaybacksPanel: View {
             Color.clear
         } else if let item = ConsoleWing.item(number, in: items) {
             VStack(spacing: 4) {
+                // grandMA2 faders have two more buttons above them.
+                if height > 300, let more = item.more {
+                    ForEach(more.indices.reversed(), id: \.self) { index in
+                        ConsolePushButton(tint: .gray) {
+                            Text(more[index]).font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.7).padding(2)
+                        } onChange: { down in
+                            store.send(.executor(page: store.executors.page, number: item.n, button: index + 1, down: down))
+                        }
+                        .frame(height: 30)
+                        .disabled(more[index].isEmpty)
+                        .accessibilityLabel("\(item.name), \(more[index])")
+                    }
+                }
                 if row.hasFader {
                     ConsoleFaderView(item: item) { level in
                         store.send(.fader(page: store.executors.page, number: item.n, function: item.fader, level: level))

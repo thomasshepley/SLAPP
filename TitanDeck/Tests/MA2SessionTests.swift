@@ -411,4 +411,54 @@ final class MA2SessionTests: XCTestCase {
         XCTAssertEqual(done, ["release 101 []", "LUA 'gma.canbus.hardkey(68, false, false)'"])
         XCTAssertTrue(session.held.isEmpty)
     }
+
+    // MARK: Taps and page changes
+
+    func testATapUsesThePoolThingOrFinishesTheLine() throws {
+        logIn()
+        try ask(.tap(pool: "Group", number: 5))
+        XCTAssertTrue(sent.contains { fields($0)["command"] as? String == "Group 5" })
+        try ask(.tap(pool: "Preset 4", number: 2))
+        XCTAssertTrue(sent.contains { fields($0)["command"] as? String == "At Preset 4.2" })
+
+        // Clone has no web remote key, so it's typed here.
+        try ask(.key(.clone))
+        try ask(.tap(pool: "Group", number: 1))
+        pass(1)
+        XCTAssertTrue(sent.contains { fields($0)["command"] as? String == "Clone Group 1" })
+    }
+
+    func testStoreThenAQuickTapWaitsForTheLine() throws {
+        logIn()
+        try ask(.key(.store))
+        try ask(.tap(pool: "Group", number: 7))
+        XCTAssertFalse(sent.contains { ($0).contains("Group 7") })
+        pass(0.6)
+        XCTAssertTrue(sent.contains { fields($0)["command"] as? String == "Store Group 7" })
+    }
+
+    func testAHeldFlashIsLetGoOfBeforeThePageChanges() throws {
+        logIn()
+        try ask(.executor(page: 0, number: 101, down: true))
+        sent = []
+        try ask(.command("Page +"))
+        let up = sent.firstIndex { fields($0)["released"] as? Bool == true }
+        let page = sent.firstIndex { fields($0)["command"] as? String == "Page +" }
+        XCTAssertNotNil(up)
+        XCTAssertNotNil(page)
+        XCTAssertLessThan(up ?? 9, page ?? 0)
+        XCTAssertTrue(session.held.isEmpty)
+        // The finger coming off later sends nothing more.
+        sent = []
+        try ask(.executor(page: 0, number: 101, down: false))
+        XCTAssertFalse(sent.contains { fields($0)["released"] as? Bool == true })
+    }
+
+    func testTheButtonsOverAFader() throws {
+        logIn()
+        try ask(.executor(page: 0, number: 5, button: 2, down: true))
+        let press = sent.map(fields).last { $0["requestType"] as? String == "playbacks_userInput" }
+        XCTAssertEqual(press?["buttonId"] as? Int, 2)
+        XCTAssertEqual(press?["execIndex"] as? Int, 4)
+    }
 }

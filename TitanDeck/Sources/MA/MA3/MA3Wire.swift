@@ -84,7 +84,7 @@ enum MA3Wire {
             let object = ConsoleCommands.object(pool, number)
             return ("tap", object + "|" + ConsoleCommands.tap(pool, number, waiting: "", on: .ma3))
         case let .ma(down): return ("ma", down ? "1" : "0")
-        case let .executor(page, number, down): return (down ? "press" : "unpress", "\(page).\(number)")
+        case let .executor(page, number, _, down): return (down ? "press" : "unpress", "\(page).\(number)")
         case let .fader(page, number, function, level):
             let function = (function ?? "").filter { $0.isASCII && $0.isLetter }
             return ("fader", "\(page).\(number) \(function) \(decimal(level, 1))")

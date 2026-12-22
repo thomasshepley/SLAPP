@@ -100,6 +100,9 @@ final class ConsoleLayoutTests: XCTestCase {
     }
 
     func testLatePressesAreDroppedButLettingGoIsNot() {
+        XCTAssertEqual(ConsoleCommands.page(1, from: 3), "Page 4")
+        XCTAssertEqual(ConsoleCommands.page(-1, from: 1), "Page 1")
+        XCTAssertEqual(ConsoleCommands.page(1, from: 0), "Page +")
         let down = ConsoleRequest.executor(page: 1, number: 101, down: true)
         XCTAssertTrue(ConsolePress.mayGo(down, waited: 0.5))
         XCTAssertFalse(ConsolePress.mayGo(down, waited: 1.5))

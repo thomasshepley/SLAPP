@@ -110,7 +110,7 @@ final class MA2MessagesTests: XCTestCase {
         for slot in try executors(MA2Sample.faders) + executors(MA2Sample.buttons) { slots[slot.number] = slot }
         let shown = MA2Readings.executors(slots)
         XCTAssertEqual(shown.items.map(\.n), [1, 2, 3, 4, 101, 102], "empty ones left out")
-        XCTAssertEqual(shown.items[0], ConsoleExecutors.Item(n: 1, name: "Main", class: "Sequence", object: 14, key: "Go", fader: "LTP",
+        XCTAssertEqual(shown.items[0], ConsoleExecutors.Item(n: 1, name: "Main", class: "Sequence", object: 14, key: "Go", more: ["GoBack", "Select"], fader: "LTP",
                                                              colour: "FF0000", width: 1, on: true, level: 50))
         XCTAssertEqual(shown.items[1].class, "Master")
         XCTAssertEqual(MA2Readings.masters(slots).speed1, ConsoleMasters.Master(level: 40, text: "120.0 BPM"))

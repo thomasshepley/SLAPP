@@ -21,6 +21,8 @@ struct MA2Session {
         case press(MA2Press, down: Bool)
         case ma(down: Bool)
         case command(String)
+        /// Something in a pool.
+        case tap(pool: String, number: Int)
     }
 
     private enum Question: Equatable {
@@ -357,10 +359,13 @@ struct MA2Session {
         case .key(let key):
             guard key.ma2Name != nil || key.ma2Word != nil || key.ma2Code != nil else { throw key.ma2Missing }
             steps.append(.key(key))
+        case .tap(let pool, let number):
+            steps.append(.tap(pool: pool, number: number))
         case .ma(let down):
             steps.append(.ma(down: down))
-        case .executor(let page, let number, let down):
-            let wanted = try press(page: page, number: number)
+        case .executor(let page, let number, let button, let down):
+            var wanted = try press(page: page, number: number)
+            wanted.button = button
             let press = down ? lead(wanted) : pressed[wanted] ?? wanted
             pressed[wanted] = down ? press : nil
             steps.append(.press(press, down: down))
@@ -428,7 +433,7 @@ struct MA2Session {
         switch step {
         case .press(let press, let down): held.contains(press) == down
         case .ma(let down): maDown == down
-        case .key, .command: false
+        case .key, .command, .tap: false
         }
     }
 
@@ -440,6 +445,7 @@ struct MA2Session {
         guard echoDue != nil else { return false }
         switch step {
         case .press(_, let down): return down
+        case .tap: return true
         case .key(let key): return typed == nil && key.ma2Name == nil && key.ma2Word != nil
         case .command, .ma: return false
         }
@@ -448,7 +454,13 @@ struct MA2Session {
     private mutating func run(_ step: Step, at now: TimeInterval) -> [String] {
         switch step {
         case .command(let command):
-            return [MA2Request.command(command, session: number)]
+            return letGo(before: command) + [MA2Request.command(command, session: number)]
+        case .tap(let pool, let number):
+            // Finishes what's typed here or on the web remote's own line.
+            let waiting = typed?.text ?? line
+            typed = nil
+            let command = MA2Readings.tap(pool, number, waiting: waiting)
+            return clearRemoteLine(at: now) + [MA2Request.command(command, session: self.number)]
         case .ma(let down):
             maDown = down
             // It takes the second call to stay down.
@@ -474,12 +486,21 @@ struct MA2Session {
         }
     }
 
+    /// A Flash that's down is let go of on "the console's page", so that has to
+    /// go before the page changes, or it's stuck on.
+    private mutating func letGo(before command: String) -> [String] {
+        guard command.lowercased().contains("page") else { return [] }
+        let down = held.filter { $0.page == nil }.sorted { ($0.number, $0.button) < ($1.number, $1.button) }
+        held.subtract(down)
+        return down.map { MA2Request.press($0, down: false, line: "", session: number) }
+    }
+
     private mutating func run(_ key: ConsoleKey, at now: TimeInterval) -> [String] {
         if var typing = typed {
             switch key {
             case .please:
                 typed = nil
-                return clearRemoteLine(at: now) + [MA2Request.command(typing.text, session: number)]
+                return clearRemoteLine(at: now) + letGo(before: typing.text) + [MA2Request.command(typing.text, session: number)]
             case .clear, .esc:
                 typed = nil
                 return clearRemoteLine(at: now)
@@ -502,7 +523,7 @@ struct MA2Session {
             case .oops: next.removeLast(); expect(next.text, at: now)
             default: if let word = key.ma2Word { next.type(word); expect(next.text, at: now) }
             }
-            return tap(name, submits: key.ma2Submits)
+            return (key == .please ? letGo(before: next.text) : []) + tap(name, submits: key.ma2Submits)
         }
         if let word = key.ma2Word {
             var typing = MA2CommandLine(line)

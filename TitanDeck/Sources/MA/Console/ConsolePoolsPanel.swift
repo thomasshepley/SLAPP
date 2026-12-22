@@ -60,8 +60,8 @@ struct ConsolePoolsPanel: View {
                     Button { store.send(.tap(pool: kind, number: item.n)) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(item.n)")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .font(item.name.isEmpty ? .title3.weight(.semibold).monospacedDigit() : .caption2.monospacedDigit())
+                                .foregroundStyle(item.name.isEmpty ? .primary : .secondary)
                             Text(item.name)
                                 .font(.caption.weight(.semibold))
                                 .lineLimit(2)
@@ -76,6 +76,11 @@ struct ConsolePoolsPanel: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(ConsoleCommands.object(kind, item.n)), \(item.name)")
                 }
+            }
+            if pool?.numbersOnly == true {
+                Text("grandMA2 doesn't share what's in its pools, so these are just numbers.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if pool?.more == true {
                 Text("Only the first 400 are shown.")

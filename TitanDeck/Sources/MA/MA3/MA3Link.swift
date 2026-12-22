@@ -130,7 +130,7 @@ final class MA3Link: ConsoleLink {
         let operation = try MA3Wire.operation(request)
         // A Go that hasn't got there in a second mustn't arrive after all.
         var timeout: TimeInterval = 3
-        if case .executor(_, _, down: true) = request { timeout = ConsolePress.tooOld }
+        if case .executor(_, _, _, down: true) = request { timeout = ConsolePress.tooOld }
         return try await ask(operation.op, Data(operation.body.utf8), timeout: timeout)
     }
 
