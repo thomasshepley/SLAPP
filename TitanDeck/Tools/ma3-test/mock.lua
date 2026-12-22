@@ -93,7 +93,14 @@ function Cmd(s)
   local n = s:match('^Store Quickey (%d+)')
   if n then table.insert(M.quickeys._c, obj('Quickey', { no = tonumber(n), name = '', Note = '', Code = '' })) end
   n = s:match('^Press Quickey (%d+)')
-  if n then M.keys[#M.keys + 1] = ObjectList('Quickey ' .. n)[1].Code end
+  if n then
+    M.keys[#M.keys + 1] = ObjectList('Quickey ' .. n)[1].Code
+    -- Storing onto something asks what to do, and Cmd waits for the answer.
+    if M.exists and M.keys[#M.keys] == 'PLEASE' then
+      M.modal = obj('Overlay', { Text = '' }, { obj('Title', { Text = "Store to Group 1\n'Auras'" }), obj('Button', { Text = 'Overwrite' }) })
+      while M.modal do coroutine.yield(0.03) end
+    end
+  end
   n = s:match('^Store Page (%d+)')
   if n then table.insert(M.pages._c, obj('Page', { no = tonumber(n), name = '', Note = '' })) end
   -- A Quickey on an executor is down for as long as the executor is.
@@ -124,6 +131,7 @@ function GetProgPhaser(ui) if ui == 1 then return { { absolute = 52.2 } } end re
 function GetUIChannel() return obj('UI', { logical_channel = obj('L', {}, { obj('F', { PhysicalFrom = -225, PhysicalTo = 225 }) }) }) end
 function GetDisplayByIndex(i) return i == 1 and M.display or nil end
 function CmdObj() return M.line end
+function GetTopModal() return M.modal end
 function HostSubType() return 'onPC' end
 function Version() return '2.5.1.1' end
 function NeedShowSave() return true end
@@ -137,11 +145,13 @@ function M.context()
   local co, main = coroutine.running()
   if not main and not ours[co] then error('onPC has crashed: a command from a coroutine of our own', 0) end
 end
-local function resume(co)
+local function resume(co, t)
   local ok, pause = coroutine.resume(co)
   if not ok then error(pause, 0) end
+  -- A timer whose function is waiting doesn't go off again meanwhile.
+  if t then t.waiting = coroutine.status(co) ~= 'dead' end
   if coroutine.status(co) ~= 'dead' then
-    M.timers[#M.timers + 1] = { f = function() resume(co) end, every = 0, left = 1, at = M.now + math.max(tonumber(pause) or 0, 0.03), resumes = true }
+    M.timers[#M.timers + 1] = { f = function() resume(co, t) end, every = 0, left = 1, at = M.now + math.max(tonumber(pause) or 0, 0.03), resumes = true }
   end
 end
 function Timer(f, every, times, done) M.timers[#M.timers + 1] = { f = f, every = every, left = times, at = M.now + every, done = done } end
@@ -152,9 +162,12 @@ function M.step(seconds)
     for _, t in ipairs(M.timers) do if not nextUp or t.at < nextUp.at then nextUp = t end end
     if not nextUp or nextUp.at > stop then break end
     M.now = nextUp.at
-    local co = coroutine.create(nextUp.f)
-    ours[co] = true
-    if nextUp.resumes then nextUp.f() else resume(co) end
+    if nextUp.resumes then nextUp.f()
+    elseif not nextUp.waiting then
+      local co = coroutine.create(nextUp.f)
+      ours[co] = true
+      resume(co, nextUp)
+    end
     nextUp.left = nextUp.left - 1
     nextUp.at = nextUp.at + nextUp.every
     if nextUp.left <= 0 then

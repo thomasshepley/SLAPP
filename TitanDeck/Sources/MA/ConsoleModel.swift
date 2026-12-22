@@ -47,6 +47,8 @@ struct ConsoleStatus: Codable, Equatable {
     /// The MA key is down.
     var ma: Bool?
     var unsaved: Bool?
+    /// A question open on the console's own screen, waiting for an answer.
+    var ask: String?
 }
 
 struct ConsoleEncoders: Codable, Equatable {
@@ -253,7 +255,7 @@ extension ConsoleStatus {
                   version: c.maybe(.version), line: c.value(.line, ""), last: c.value(.last, ""),
                   selected: c.value(.selected, 0), page: c.value(.page, 1), pageName: c.maybe(.pageName),
                   blind: c.maybe(.blind), highlight: c.maybe(.highlight), solo: c.maybe(.solo),
-                  preview: c.maybe(.preview), ma: c.maybe(.ma), unsaved: c.maybe(.unsaved))
+                  preview: c.maybe(.preview), ma: c.maybe(.ma), unsaved: c.maybe(.unsaved), ask: c.maybe(.ask))
     }
 }
 

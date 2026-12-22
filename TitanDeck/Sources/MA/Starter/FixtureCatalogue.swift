@@ -86,6 +86,10 @@ enum FixtureCatalogue {
             if !maker.isEmpty, name.lowercased().hasPrefix(maker.lowercased() + " ") { add(String(name.dropFirst(maker.count))) }
         }
         add("\(maker) \(bare)")
+        // The libraries have Robe's by their full names: Robin MegaPointe.
+        if loose(maker) == "robe" {
+            if bare.lowercased().hasPrefix("robin ") { add(String(bare.dropFirst(6))) } else { add("Robin \(bare)") }
+        }
         return out
     }
 

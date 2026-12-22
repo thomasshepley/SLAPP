@@ -153,7 +153,7 @@ struct MA3Session {
         return (send, outcomes)
     }
 
-    static let noAnswer = "No answer from the console. Check its address, and that Menu > In & Out > OSC has Enable Input on and a line with port 8000 and Receive Command set to Yes. On a computer running onPC, its firewall must let grandMA3 in."
+    static let noAnswer = "No answer from the console. Check its address, and that Menu > In & Out > OSC has Enable Input on and a line with port 8000 and both Receive and Receive Command set to Yes. On a computer running onPC, its firewall must let grandMA3 in."
 
     private mutating func lost(now: TimeInterval) -> [Outcome] {
         let waiting = pending.keys.filter { !uploadIDs.contains($0) && $0 != runID }.sorted()

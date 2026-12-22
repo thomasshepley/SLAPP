@@ -279,7 +279,13 @@ struct ConsoleLineBar: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .glassEffect(.regular, in: .rect(cornerRadius: 14))
-            if let why = store.problem ?? stateProblem {
+            if let question = store.status.ask {
+                Label("The console is asking: \(question). Answer it on the console's screen.", systemImage: "questionmark.bubble.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.yellow)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if let why = store.problem ?? stateProblem {
                 Label(why, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
@@ -288,6 +294,7 @@ struct ConsoleLineBar: View {
             }
         }
         .animation(.snappy, value: store.problem)
+        .animation(.snappy, value: store.status.ask)
     }
 
     private var stateProblem: String? {

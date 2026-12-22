@@ -223,6 +223,9 @@ final class StarterTests: XCTestCase {
         XCTAssertEqual(FixtureCatalogue.ascii("Lumière"), "Lumiere")
         XCTAssertTrue(FixtureCatalogue.names(maker: "ETC", model: "Source Four LED Series 3 (Lustr)").contains("Source Four LED Series 3"))
         XCTAssertTrue(FixtureCatalogue.names(maker: "ARRI", model: "ARRI 650 Plus").contains("650 Plus"))
+        // The console's library: robe@robin mega_pointe.
+        XCTAssertTrue(FixtureCatalogue.names(maker: "Robe", model: "MegaPointe").contains("Robin MegaPointe"))
+        XCTAssertTrue(FixtureCatalogue.names(maker: "Robe", model: "Robin 600 LEDWash").contains("600 LEDWash"))
     }
 
     func testTungstenGoesOnADimmer() throws {

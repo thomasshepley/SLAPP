@@ -124,6 +124,24 @@ local function level(h, token)
   if type(v) == 'number' then return math.floor(v * 10 + 0.5) / 10 end
 end
 
+-- The question the console has open on its screen (Overwrite or Merge?), in
+-- its own words, or nil.
+local function question()
+  local m = try(function() return (GetTopModal()) end)
+  if m == nil then return nil end
+  local function words(o, depth)
+    local t = tostring(shown(o, 'Text') or ''):gsub('%s+', ' '):match('^ ?(.-) ?$')
+    if t ~= '' then return t end
+    if depth > 0 then
+      for _, c in ipairs(children(o)) do
+        t = words(c, depth - 1)
+        if t then return t end
+      end
+    end
+  end
+  return try(words, m, 6) or 'A question'
+end
+
 local function status()
   local line = CmdObj()
   local out = {
@@ -141,6 +159,7 @@ local function status()
     ma = onOff(shown(Root(), 'MASTATE')),
     unsaved = try(NeedShowSave) and true or nil,
     keys = D.keyNote,
+    ask = question(),
   }
   local preview = shown(field(CurrentProfile(), 'Environments'), 'ActiveEnvironment')
   out.preview = preview ~= nil and preview:lower():find('preview', 1, true) ~= nil or false
@@ -366,6 +385,15 @@ end
 
 local ops = {}
 
+-- Some presses open a question on the console's screen, and Cmd doesn't come
+-- back until it's answered. Run this way it can't hold anything up.
+local function run(line)
+  if D.stuck or question() then CmdIndirect(line) else Cmd(line) end
+end
+local function busy()
+  return 'The console is asking something: ' .. (question() or 'a question') .. '. Answer it on the console\'s screen first.'
+end
+
 -- A whole command line, run on a later frame, so one that opens a question on
 -- the console's screen doesn't hold this up.
 function ops.cmd(_, b) CmdIndirect(b) return '' end
@@ -418,9 +446,10 @@ function ops.ma(c, b)
     c.ma = nil
     -- Another device may still have it down.
     for _, o in pairs(D.c) do if o.ma then return '' end end
-    if D.maRef then Cmd('Unpress Page ' .. D.maRef) end
+    if D.maRef then run('Unpress Page ' .. D.maRef) end
     return ''
   end
+  if D.stuck or question() then error(busy(), 0) end
   D.maRef = maExecutor()
   c.ma = true
   Cmd('Press Page ' .. D.maRef)
@@ -436,14 +465,14 @@ function ops.press(c, b)
   local e = where(b)
   c.held = c.held or {}
   c.held[e] = true
-  Cmd('Press Page ' .. e)
+  run('Press Page ' .. e)
   return ''
 end
 
 function ops.unpress(c, b)
   local e = where(b)
   if c.held then c.held[e] = nil end
-  Cmd('Unpress Page ' .. e)
+  run('Unpress Page ' .. e)
   return ''
 end
 
@@ -453,13 +482,13 @@ function ops.fader(_, b)
   v = tonumber(v)
   if not v then error('Not a level: ' .. rest, 0) end
   if token == '' then token = 'Master' end
-  Cmd(string.format('Fader%s Page %s At %.1f', token, e, math.min(math.max(v, 0), 100)))
+  run(string.format('Fader%s Page %s At %.1f', token, e, math.min(math.max(v, 0), 100)))
   return ''
 end
 
 function ops.bank(_, b)
   if not b:match('^%d+%.?%d*$') then error('Not an encoder bank: ' .. b, 0) end
-  Cmd('Select EncoderBank ' .. b)
+  run('Select EncoderBank ' .. b)
   return ''
 end
 
@@ -479,7 +508,7 @@ function ops.turn(_, b)
   if fine == 'fine' then step = step / 10 end
   local d = clicks * step
   if d == 0 then return '' end
-  Cmd(string.format('Attribute "%s" At %s %.4f', name, d < 0 and '-' or '+', math.abs(d)))
+  run(string.format('Attribute "%s" At %s %.4f', name, d < 0 and '-' or '+', math.abs(d)))
   return ''
 end
 
@@ -537,6 +566,69 @@ local function jobState()
     finished = job.finished, failed = job.failed, result = job.result, log = job.log }
 end
 
+------------------------------------------------------------------ taking turns
+
+-- Keys and taps run one after another in a timer of their own, because one of
+-- them may open a question and be stuck until it's answered, and the link has
+-- to carry on. Everything else that acts on the console runs at once, unless
+-- there are keys to wait for: Store and then an executor has to stay in order.
+local typed = { key = true, tap = true }
+local inOrder = { key = true, tap = true, cmd = true, ma = true, press = true, unpress = true, fader = true, bank = true, turn = true }
+D.queue = D.queue or {}
+
+local function answer(j, ok, v)
+  if j.answered then return end
+  j.answered = true
+  local r = { ok and 'ok' or 'no', tostring(v == nil and '' or v) }
+  j.c.re[j.q] = r
+  D.say(j.c, j.q, r[1], r[2])
+end
+
+local function presser()
+  while D.queue[1] do
+    local j = D.queue[1]
+    j.at = D.so.gettime()
+    if typed[j.o] and j.at - j.asked > 1 then answer(j, false, 'Too late, so it was not pressed.')
+    else answer(j, pcall(ops[j.o], j.c, j.b)) end
+    table.remove(D.queue, 1)
+    D.stuck = nil
+  end
+  D.pressing = nil
+end
+
+-- A press that's stuck behind a question did get there. What's queued after it
+-- mustn't fire when the question is answered, but a release still has to.
+local function unstick(now)
+  local j = D.queue[1]
+  if not j or not j.at or now - j.at < 0.2 then return end
+  if now - j.at < 1 and not question() then return end
+  D.stuck = true
+  answer(j, true)
+  while D.queue[2] do
+    local n = table.remove(D.queue, 2)
+    if typed[n.o] then answer(n, false, busy()) else answer(n, pcall(ops[n.o], n.c, n.b)) end
+  end
+end
+
+function ops.refuse(_, b) error(b, 0) end
+D.rxNow = D.rxNow or D.rx
+function D.rx(c, q, o, b)
+  local r = c.re[q]
+  -- Asked again before its turn came.
+  if r and r.waiting then return end
+  if r or not inOrder[o] then return D.rxNow(c, q, o, b) end
+  if typed[o] then
+    if D.stuck or question() then return D.rxNow(c, q, 'refuse', busy()) end
+  elseif D.stuck or not D.queue[1] then return D.rxNow(c, q, o, b) end
+  c.re[q] = { waiting = true }
+  c.order[#c.order + 1] = q
+  D.queue[#D.queue + 1] = { c = c, q = q, o = o, b = b, asked = D.so.gettime() }
+  if not D.pressing then
+    D.pressing = true
+    Timer(presser, 0, 1)
+  end
+end
+
 local boot = D.op
 D.boot = D.boot or boot
 D.ops = ops
@@ -546,7 +638,7 @@ function D.op(c, o, b)
 end
 
 function D.gone(c)
-  for e in pairs(c.held or {}) do pcall(Cmd, 'Unpress Page ' .. e) end
+  for e in pairs(c.held or {}) do pcall(run, 'Unpress Page ' .. e) end
   if c.ma then pcall(ops.ma, c, '0') end
   c.held, c.ma = nil, nil
 end
@@ -566,6 +658,7 @@ local parts = {
 D.last = D.last or {}
 
 function D.beat(now)
+  unstick(now)
   -- The part most overdue, one per pass (33 passes a second), so a pass
   -- stays short however much is being watched.
   local due, late

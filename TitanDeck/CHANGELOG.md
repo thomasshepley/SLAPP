@@ -10,6 +10,7 @@ with every change that goes to `main`.
 ## 0.48.0 - 2026-12-22 - grandMA3 and grandMA2: a Console tab, and a Showfile Starter
 
 - New Console tab for a grandMA3 or grandMA2: hard keys, encoders, playbacks with faders, cues, pools and the live command line, with the console's own screen beside them. On the iPad it's all there at once, on an open iPhone Duo it's two halves clear of the fold, on a phone it's one panel at a time.
+- If the console asks something, like Overwrite or Merge, TitanDeck shows you the question. Keys wait until it's answered, so nothing goes off by surprise.
 - Keys act as on the console: press Store, then tap a group or an executor to store there. Flash and Temp hold for as long as your finger does.
 - A press that gets stuck behind bad Wi-Fi for over a second is dropped, never fired late. If the link goes, the grandMA3 lets go of anything you were holding.
 - grandMA3 needs nothing installed: switch on the web remote and add one OSC line. The steps are in Settings > grandMA console.

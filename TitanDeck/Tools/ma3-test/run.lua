@@ -32,7 +32,7 @@ local function send(op, body, token, id)
   q = q + 1
   M.inbox[#M.inbox + 1] = { ('TD1 %s %s %s %s'):format(token or 'abc123', id or q, op, body or ''), '10.0.0.9', 5000 }
   M.outbox = {}
-  M.step(0.031)
+  M.step(0.07)
   local parts, kind, count = {}, nil, nil
   for _, m in ipairs(M.outbox) do
     local mq, i, n, k, s = m[1]:match('^TD1 (%w+) (%d+) (%d+) (%w+) (.*)$')
@@ -93,6 +93,41 @@ M.line.cmdtext = 'Store '
 k, v = send('tap', 'MAtricks 3|MAtricks 3')
 check('one without a key is typed', k == 'ok' and M.line.cmdtext == 'Store MAtricks 3' and table.concat(M.keys, ' ') == 'PLEASE', v)
 M.line.cmdtext = ''
+
+-- storing onto something opens a question; the link carries on meanwhile
+M.keys, M.ran = {}, {}
+send('press', '1.201')
+M.exists = true
+send('key', 'STORE')
+M.line.cmdtext = 'Store '
+q = q + 1
+M.inbox = { { 'TD1 abc123 ' .. q .. ' tap Group 1|Group 1', '10.0.0.9', 5000 }, { 'TD1 abc123 ' .. (q + 1) .. ' key CLEAR', '10.0.0.9', 5000 } }
+q = q + 1
+M.outbox = {}
+M.step(0.5)
+local said = {}
+for _, m in ipairs(M.outbox) do local id, w, s = m[1]:match('^TD1 (%d+) 1 1 (%w+) (.*)$') if id then said[tonumber(id)] = w .. ' ' .. s end end
+check('the store got there and the console asks', M.modal ~= nil and said[q - 1] == 'ok ', said[q - 1])
+check('a key queued behind the question is refused', (said[q] or ''):find("^no The console is asking something: Store to Group 1 'Auras'"), said[q])
+k, v = send('hi')
+check('the link still answers', k == 'ok')
+k, v = send('key', 'CLEAR')
+check('new keys are refused too', k == 'no' and v:find('Answer it', 1, true), v)
+k = send('unpress', '1.201')
+check('letting go still works', k == 'ok' and M.ran[#M.ran] == 'Unpress Page 1.201', M.ran[#M.ran])
+check('MA is refused', send('ma', '1') == 'no' and send('ma', '0') == 'ok')
+M.outbox = {}
+send('want', 'st') M.step(0.5)
+local asks = false
+for _, m in ipairs(M.outbox) do if m[1]:find([["ask":"Store to Group 1 'Auras'"]], 1, true) then asks = true end end
+check('the app is told what it asks', asks)
+send('want', '')
+local before = #M.keys
+M.modal, M.exists = nil, nil
+M.line.cmdtext = ''
+M.step(0.2)
+check('nothing stale fires once it is answered', #M.keys == before, #M.keys - before)
+check('and keys work again', send('key', 'CLEAR') == 'ok' and M.keys[#M.keys] == 'CLEAR')
 
 -- the MA key stays down, on a page of TitanDeck's own
 M.ran, M.keys = {}, {}
