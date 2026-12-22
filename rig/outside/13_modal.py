@@ -43,7 +43,7 @@ def word(rx, x0=0, y0=0):
 
 look("nothing open")
 esc()
-print("prepare", td.js("return {Cmd('Fixture 1 Thru 5'), Cmd('Store Group 1 /NoConfirmation'), Cmd('At 50'), Cmd('Store Sequence 31 /NoConfirmation')}"))
+print("prepare", td.js("return {Cmd('Fixture 1 Thru 5'), Cmd('Store Group 1 /NoConfirmation'), Cmd('At 50'), Cmd('Store Sequence 31 /NoConfirmation'), Cmd('Store Preset 1.1 /NoConfirmation')}"))
 win.click(300, 250)
 look("Add Window")
 esc()
@@ -63,7 +63,7 @@ time.sleep(0.4)
 win.click(300, 1010)
 look("encoder pressed (calculator)")
 esc()
-for c in ("Edit Group 1", "Edit Sequence 31", "Edit Quickey 9001", "Assign Group 1", "Edit Fixture 1 At"):
+for c in ("Edit Sequence 31", "Edit Preset 1.1", "Label Group 1", "Delete Group 1"):
     td.send("cmd", c)
     look(c)
     esc()

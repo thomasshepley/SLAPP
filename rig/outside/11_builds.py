@@ -1,11 +1,13 @@
-# timeout 780
+# timeout 1000
 """The Showfile Starter over our link with the shipped D.start: whole builds, then stopped ones."""
 import json
+import os
 import re
+import shutil
 import time
 
 import win
-from fresh import fresh, answer, STATE, TEXTS
+from fresh import fresh, answer, STATE, TEXTS, PRESS
 from rigctl import lua, out, shot
 
 
@@ -62,15 +64,13 @@ for _, pp in ipairs(p.PresetPools:Children()) do local l = {} for _, o in ipairs
 return t"""), ensure_ascii=False))
 
 
-print("===== the odd recipe, with \"Robin MegaPointe\" in its names as the app sends it now")
-td = fresh()
-build(td, "odd-robin-live.lua")
-made("101, 102")
-shot("odd-end")
+TYPES = "local t = {} for i, f in ipairs(ShowData().LivePatch.FixtureTypes:Children()) do t[i] = {f.name, #f.DMXModes:Children()} end return t"
+
 print("===== the film set over the link")
 td = fresh()
 build(td, "film-live.lua")
 made("101, 106, 201, 208")
+print("types ->", json.dumps(lua(TYPES)))
 shot("film-end")
 
 print("===== pictures of the film set")
@@ -106,7 +106,49 @@ for _, pp in ipairs(DataPool().PresetPools:Children()) do for _, o in ipairs(pp:
     lua("return Cmd('ClearAll')")
 answer(["Cancel", "Ok", "OK"], 4)
 
-for label, at in (("while patching", "^Patching"), ("in Preview, making effects", "^Making effects")):
+print("===== the odd recipe, with \"Robin MegaPointe\" in its names as the app sends it now")
+td = fresh()
+build(td, "odd-robin-live.lua")
+made("101, 102")
+shot("odd-end")
+print("===== a new type right after Import, inside the patch: when its modes can be read")
+td = fresh()
+print("run ->", td.run("""local D = ...
+RIGM = {}
+local function L(t) RIGM[#RIGM + 1] = t end
+D.start('rig', function(wait)
+  local g = D.so.gettime
+  L('into the patch ' .. tostring(Cmd('ChangeDestination Root')) .. tostring(Cmd('ChangeDestination "ShowData"."Patch"')) .. tostring(Cmd('ChangeDestination "FixtureTypes"')))
+  wait(0.3)
+  for _, file in ipairs{'astera led technology@titan tube.pxml', 'astera led technology@titan tube .pxml'} do
+    local ts = Patch().FixtureTypes
+    local n = #ts:Children()
+    local t0, last = g(), ''
+    CmdIndirect(('Import %d /File "%s" /Path "%s"'):format(n + 1, file, (GetPath(Enums.PathType.GrandMA2Library):gsub('\\\\', '/'))))
+    while g() - t0 < 4 do
+      local ft = ts:Children()[n + 1]
+      local s = 'no type'
+      if ft then
+        local ms, ok, bad = ft.DMXModes:Children(), 0, 0
+        for _, m in ipairs(ms) do if (tonumber(tostring((m:Get('TotalFootprint')))) or 0) > 0 then ok = ok + 1 else bad = bad + 1 end end
+        s = ft.name .. '|modes ' .. #ms .. ', with a footprint ' .. ok .. ', without ' .. bad .. ', first ' .. tostring(ms[1] and ms[1].name)
+      end
+      if s ~= last then L(('%s: %.0f ms: %s'):format(file, (g() - t0) * 1000, s)) last = s end
+      wait(0)
+    end
+  end
+  L('out ' .. tostring(Cmd('ChangeDestination Root')))
+end) return 'started'"""))
+for _ in range(14):
+    time.sleep(1)
+    td.send("hi")
+print("\n".join("  " + str(x) for x in lua("return RIGM") or []))
+print("===== the film set with the tubes on mode 49")
+td = fresh()
+build(td, "film-49-live.lua")
+made("101, 201, 202, 208")
+print("types ->", json.dumps(lua(TYPES)))
+for label, at in (("while patching", "^Patching"), ("in Preview", "^Making (effect|colour presets|groups)")):
     print("===== the film set, Stop pressed", label)
     td = fresh()
     build(td, "film-stop-live.lua", at)
@@ -122,3 +164,32 @@ print("stop ->", td.send("stop"))
 time.sleep(0.6)
 print("job ->", json.dumps(td.js("local j = D and D.job or TD.job return {running = j.co ~= nil, done = j.done, failed = tostring(j.failed), finished = tostring(j.finished)}")))
 print("afterwards ->", json.dumps(lua(STATE)), "hi ->", td.send("hi"))
+
+print("===== the film set as a plugin, its own Build button")
+td = fresh()
+dest = lua("return GetPath(Enums.PathType.Library)").replace("\\", "/") + "/datapools/plugins"
+os.makedirs(dest, exist_ok=True)
+for f in ("titandeck_starter_film_set.xml", "titandeck_starter_film_set.lua"):
+    shutil.copy("C:/rig/files/starter/" + f, dest)
+lua("RIGP = RIGP or Printf RIGL2 = {} Printf = function(...) RIGL2[#RIGL2 + 1] = tostring((...)) return RIGP(...) end return 'ok'")
+print("import ->", lua("return Cmd('Import Plugin Library \"titandeck_starter_film_set.xml\" At Plugin 900 /NoConfirmation')"))
+lua("return CmdIndirect('Plugin 900')")
+time.sleep(2)
+print("question ->", json.dumps(lua(TEXTS)))
+print("Build ->", lua(PRESS % "Build"))
+end = time.time() + 120
+while time.time() < end:
+    time.sleep(1.5)
+    td.send("hi", timeout=2)
+    t = lua(TEXTS, 15)
+    if t != "none" and any("finished" in x or "stopped" in x for x in t):
+        break
+print("at the end ->", json.dumps(t))
+shot("film-plugin-end")
+for l in lua("return RIGL2") or []:
+    print("  ", l)
+lua("Printf = RIGP return 1")
+print("close ->", lua(PRESS % "Ok"))
+time.sleep(1)
+made("101, 201, 208")
+print("hi ->", td.send("hi"))

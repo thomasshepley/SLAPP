@@ -285,20 +285,34 @@ end
 
 ------------------------------------------------------------------ finding fixture types
 
--- The best mode: the name first, then the only one of the right size.
+-- The maker's own number for a mode: 'Mode 94 D CCT', '94: D CCT'.
+local function modeNumber(text)
+  text = tostring(text or ''):lower()
+  return tonumber(text:match('^%s*mode%s*(%d+)') or text:match('^%s*(%d+)%s*:') or text:match('^%s*(%d+)%s*%-') or text:match('^%s*(%d+)%s*$'))
+end
+-- The best mode: the name first, then one of the right size, by number and
+-- then by what the names share. Last comes what's doubtful about it, if it's
+-- the right size but has another number.
 local function pickMode(ft, want, channels)
   local all, sized = children(field(ft, 'DMXModes')), {}
-  local w = loose(want)
+  local w, no = loose(want), modeNumber(want)
   for _, m in ipairs(all) do if w ~= '' and loose(name(m)) == w then return m end end
   for _, m in ipairs(all) do if footprint(m) == channels then sized[#sized + 1] = m end end
-  if #sized == 1 then return sized[1] end
-  if #sized > 1 then
-    -- Several the same size: the one whose name shares most with ours.
+  if no then
+    local same = {}
+    for _, m in ipairs(sized) do if modeNumber(name(m)) == no then same[#same + 1] = m end end
+    if #same > 0 then sized = same end
+  end
+  if #sized > 0 then
     local best, score = sized[1], -1
     for _, m in ipairs(sized) do
       local s, n = 0, name(m):lower()
       for word in tostring(want):lower():gmatch('%w+') do if n:find(word, 1, true) then s = s + #word end end
       if s > score then best, score = m, s end
+    end
+    local got = modeNumber(name(best))
+    if no and got and got ~= no then
+      return best, nil, 'has no mode "' .. tostring(want) .. '", so its mode "' .. name(best) .. '" was used, which is also ' .. channels .. ' channels. Check that\'s what the fixtures are set to'
     end
     return best
   end
@@ -356,24 +370,41 @@ local function shelf(s)
   end
   return s.files
 end
+-- Every file it could be, the likeliest first. The grandMA2 library splits one
+-- fixture's modes over several: 'titan tube', 'titan tube ' and 'titan tube 5'.
 local function inLibrary(t)
   local want, maker = typeNames(t), loose(t.maker)
   if t.file and t.file ~= '' then
     for _, s in ipairs(shelves) do
-      for _, f in ipairs(shelf(s)) do if f.file:lower() == t.file:lower() then return s, f end end
+      for _, f in ipairs(shelf(s)) do if f.file:lower() == t.file:lower() then return { { shelf = s, file = f.file } } end end
     end
   end
+  local out, more = {}, {}
+  local function spelt(f) return (f.file:lower():match('^[^@]+@([^@]+)') or f.file:lower()):gsub('%.%w+$', '') == tostring(t.model or ''):lower() end
   for _, s in ipairs(shelves) do
     if not t.from or t.from == 'any' or t.from == s.kind then
-      local best
+      local here = {}
       for _, f in ipairs(shelf(s)) do
         local right = f.maker == maker or f.maker == '' or maker == '' or f.maker:find(maker, 1, true) or maker:find(f.maker, 1, true)
-        if right and (want[f.model] or want[f.maker .. f.model]) and (not best or f.time > best.time) then best = f end
+        if right and (want[f.model] or want[f.maker .. f.model]) then here[#here + 1] = f
+        elseif right and f.maker ~= '' and maker ~= '' and f.model:match('%d$') and want[f.model:sub(1, -2)] then
+          more[#more + 1] = { shelf = s, file = f.file, part = true }
+        end
         tick()
       end
-      if best then return s, best end
+      table.sort(here, function(a, b)
+        local x, y = spelt(a), spelt(b)
+        if x ~= y then return x end
+        if a.time ~= b.time then return a.time > b.time end
+        return a.file < b.file
+      end)
+      for _, f in ipairs(here) do out[#out + 1] = { shelf = s, file = f.file } end
     end
   end
+  -- The numbered ones may be another fixture altogether, so they only count
+  -- next to one that isn't, and when the mode has the right number.
+  if out[1] and modeNumber(t.mode) then for _, f in ipairs(more) do out[#out + 1] = f end end
+  return out
 end
 -- Something close, to put in the message when a type can't be found.
 local function near(t)
@@ -464,8 +495,8 @@ local function checks()
           log('Note: ' .. t.title .. ' is already in this show, using its mode "' .. name(m) .. '".')
         end
       else
-        local s, f = inLibrary(t)
-        if s then t.shelf, t.file, t.found = s, f.file, s.said
+        local files = inLibrary(t)
+        if files[1] then t.files, t.found = files, files[1].shelf.said
         else
           local like = near(t)
           missing[#missing + 1] = t.title .. ' isn\'t in this show or the console\'s libraries' .. (#like > 0 and ' (closest: ' .. list(like) .. ')' or '')
@@ -599,7 +630,7 @@ end
 
 local function importTypes()
   local need = {}
-  for _, t in ipairs(types) do if t.shelf then need[#need + 1] = t end end
+  for _, t in ipairs(types) do if t.files then need[#need + 1] = t end end
   if #need == 0 then return end
   inPatch('"FixtureTypes"', function()
     local d = try(function() return (CmdObj():Get('Destination')) end)
@@ -607,17 +638,30 @@ local function importTypes()
   end, function(p)
     for i, t in ipairs(need) do
       within(i - 1, #need, 'Importing ' .. t.title)
-      local before, top, had = children(p.FixtureTypes), 0, {}
-      for _, ft in ipairs(before) do
-        top = math.max(top, number(ft) or 0)
-        had[number(ft) or 0] = true
+      local right, tried
+      for n, f in ipairs(t.files) do
+        if n > 8 then break end
+        local top, had = 0, {}
+        for _, ft in ipairs(children(p.FixtureTypes)) do
+          top = math.max(top, number(ft) or 0)
+          had[number(ft) or 0] = true
+        end
+        CmdIndirect(('Import %d /File "%s" /Path "%s"'):format(top + 1, f.file, f.shelf.folder))
+        local new = untilTrue(function()
+          for _, ft in ipairs(children(p.FixtureTypes)) do if not had[number(ft) or 0] then return ft end end
+        end, 20)
+        if new then
+          untilTrue(function() return children(field(new, 'DMXModes'))[1] ~= nil end, 3)
+          local m, _, doubt = pickMode(new, t.mode, t.channels)
+          right = m ~= nil and not doubt and (not f.part or modeNumber(name(m)) == modeNumber(t.mode))
+          -- The first of the right size is kept in case nothing's better.
+          if right or (not f.part and (not t.imported or (m ~= nil and not t.close))) then
+            t.imported, t.file, t.found, t.close = number(new), f.file, f.shelf.said, m ~= nil
+          end
+          if right then break end
+        else tried = tried or f.file end
       end
-      CmdIndirect(('Import %d /File "%s" /Path "%s"'):format(top + 1, t.file, t.shelf.folder))
-      local new = untilTrue(function()
-        for _, ft in ipairs(children(p.FixtureTypes)) do if not had[number(ft) or 0] then return ft end end
-      end, 20)
-      if new then t.imported = number(new)
-      else bad(t.title .. ' wouldn\'t import from ' .. t.file .. '.') end
+      if not t.imported then bad(t.title .. ' wouldn\'t import from ' .. tostring(tried or t.files[1].file) .. '.') end
     end
   end)
   for _, t in ipairs(need) do
@@ -636,9 +680,10 @@ local function settleModes(p)
     for _, x in ipairs(children(field(p, 'FixtureTypes'))) do if t.ft and number(x) == number(t.ft) then ft = x end end
     if ft == nil then t.why = 'isn\'t in the show'
     else
-      local m, why = pickMode(ft, t.mode, t.channels)
+      local m, why, doubt = pickMode(ft, t.mode, t.channels)
       if m == nil then t.why = why
       else
+        if doubt then bad(t.title .. ' ' .. doubt .. '.') end
         local size, breaks = footprint(m)
         if breaks > 1 then t.why = 'has a mode with ' .. breaks .. ' separate DMX addresses, which has to be patched by hand'
         else t.mode3, t.size = m, size end
@@ -1810,7 +1855,7 @@ end
 return build
 
 end)()
-local recipe = {name="Film set",prefix="",missing="stop",types={{maker="ARRI",model="SkyPanel S60-C",names={"ARRI SkyPanel S60-C"},mode="CCT & RGBW 8 bit",channels=12},{maker="Astera",model="Titan Tube",names={"Astera Titan Tube"},mode="Mode 94 D CCT GM CRO RGB S",channels=8}},rows={{type=1,label="Softs",units={{id=101,at="1.001",name="Softs 1",x=-4,y=2,z=4},{id=102,at="1.013",name="Softs 2",x=-2.4,y=2,z=4},{id=103,at="1.025",name="Softs 3",x=-0.8,y=2,z=4},{id=104,at="1.037",name="Softs 4",x=0.8,y=2,z=4},{id=105,at="1.049",name="Softs 5",x=2.4,y=2,z=4},{id=106,at="1.061",name="Softs 6",x=4,y=2,z=4}}},{type=2,label="Tubes",units={{id=201,at="5.001",name="Tubes 1",x=-3,y=5,z=2},{id=202,at="5.009",name="Tubes 2",x=-2.143,y=5,z=2},{id=203,at="5.017",name="Tubes 3",x=-1.286,y=5,z=2},{id=204,at="5.025",name="Tubes 4",x=-0.429,y=5,z=2},{id=205,at="5.033",name="Tubes 5",x=0.429,y=5,z=2},{id=206,at="5.041",name="Tubes 6",x=1.286,y=5,z=2},{id=207,at="5.049",name="Tubes 7",x=2.143,y=5,z=2},{id=208,at="5.057",name="Tubes 8",x=3,y=5,z=2}}}},universes={{n=1,name="",link="copper",out="sacn",to=1},{n=5,name="",link="wireless",out="sacn",to=5,box="CRMX transmitter"}},build={patch=true,places=true,groups={types=true,all=true,oddEven=true,halves=true,thirds=true,universes=true},presets={dimmer=true,colour=true,position=true,beam=true},phasers=true,bitmaps=true,matricks=true,sequences=true,macros=true,layout=true,pages=true,output=true},output={live=false}}
+local recipe = {name="Film plugin",prefix="",missing="stop",types={{maker="ARRI",model="SkyPanel S60-C",names={"ARRI SkyPanel S60-C"},mode="CCT & RGBW 8 bit",channels=12},{maker="Astera",model="Titan Tube",names={"Astera Titan Tube"},mode="Mode 94 D CCT GM CRO RGB S",channels=8}},rows={{type=1,label="Softs",units={{id=101,at="1.001",name="Softs 1",x=-4,y=2,z=4},{id=102,at="1.013",name="Softs 2",x=-2.4,y=2,z=4},{id=103,at="1.025",name="Softs 3",x=-0.8,y=2,z=4},{id=104,at="1.037",name="Softs 4",x=0.8,y=2,z=4},{id=105,at="1.049",name="Softs 5",x=2.4,y=2,z=4},{id=106,at="1.061",name="Softs 6",x=4,y=2,z=4}}},{type=2,label="Tubes",units={{id=201,at="5.001",name="Tubes 1",x=-3,y=5,z=2},{id=202,at="5.009",name="Tubes 2",x=-2.143,y=5,z=2},{id=203,at="5.017",name="Tubes 3",x=-1.286,y=5,z=2},{id=204,at="5.025",name="Tubes 4",x=-0.429,y=5,z=2},{id=205,at="5.033",name="Tubes 5",x=0.429,y=5,z=2},{id=206,at="5.041",name="Tubes 6",x=1.286,y=5,z=2},{id=207,at="5.049",name="Tubes 7",x=2.143,y=5,z=2},{id=208,at="5.057",name="Tubes 8",x=3,y=5,z=2}}}},universes={{n=1,name="",link="copper",out="sacn",to=1},{n=5,name="",link="wireless",out="sacn",to=5,box="CRMX transmitter"}},build={patch=true,places=true,groups={types=true,all=true,oddEven=true,halves=true,thirds=true,universes=true},presets={dimmer=true,colour=true,position=true,beam=true},phasers=true,bitmaps=true,matricks=true,sequences=true,macros=true,layout=true,pages=true,output=true},output={live=false}}
 local summary = "6 Softs, 8 Tubes on universes 1, 5."
 
 return function()

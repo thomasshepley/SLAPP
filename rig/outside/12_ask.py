@@ -1,13 +1,8 @@
-# timeout 400
-"""The shipped keys and taps when the console asks something, answered from the web remote."""
+# timeout 300
+"""The shipped keys and taps when the console asks something, answered over the link."""
 import json
-import re
-import subprocess
 import time
 
-from PIL import Image
-
-import win
 from fresh import fresh, answer, TEXTS, PRESS, TICKS, TICKED
 from rigctl import lua, shot
 from td import TD, connect, start
@@ -36,29 +31,7 @@ def ask():
 
 say("prepare", td.js("return {Cmd('Fixture 111 Thru 113 At 100'), Cmd('Store Sequence 31 \"Flash me\" /NoConfirmation'), Cmd('ClearAll'), Cmd('Assign Sequence 31 At Page 1.205')}"))
 say("Flash on 205", td.js("local e = ObjectList('Page 1.205')[1] e:Set('KeyPress', 'Flash') e:Set('KeyUnpress', 'Flash') return tostring((e:Get('KeyPress', 1)))"))
-say("web remote on", lua("local w = Root().WebServer pcall(w.Set, w, 'Enabled', 'Yes') pcall(w.Set, w, 'WebRemote', 'Yes') return {tostring((w:Get('Enabled', 1))), tostring((w:Get('WebRemote', 1)))}"))
-time.sleep(2)
-p = subprocess.Popen(["node", "remote.js"], cwd="C:/rig/node", stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-
-
-def web(line):
-    p.stdin.write(line + "\n")
-    p.stdin.flush()
-    return p.stdout.readline().strip()
-
-
-def words(name):
-    td.send("hi", timeout=2)  # the link closes itself when nothing is heard for a while
-    web("shot " + name)
-    td.send("hi", timeout=2)
-    w = win.ocr(Image.open(f"C:/rig/out/web/{name}.png").convert("RGB"))
-    td.send("hi", timeout=2)
-    return w
-
-
-print("browser:", p.stdout.readline().strip())
-td = connect()  # the browser took longer to start than the link waits
-for button in ("Overwrite", "Cancel"):
+for button in ("Merge", "Cancel"):
     print("=====", button)
     # Group 1 holds the three Auras; five Dims are selected for the store.
     say("Group 1 again", td.js("Cmd('ClearAll') Cmd('Fixture 111 Thru 113') local r = Cmd('Store Group 1 \"Auras\" /Overwrite /NoConfirmation') Cmd('ClearAll') Cmd('Fixture 1 Thru 5') return {r, SelectionCount()}"))
@@ -80,25 +53,19 @@ for button in ("Overwrite", "Cancel"):
     time.sleep(0.4)
     say("0.4 s after fader and cmd", lua(LINE))
     say("name of Sequence 31", lua("return ObjectList('Sequence 31')[1].name"))
-    w = words("ask-" + button)
-    print("in the browser:", " | ".join(t for t, _, _ in w)[:700])
-    at = [(x, y) for t, x, y in w if re.fullmatch(r"\W*" + button + r"\W*", t.strip(), re.I)]
-    if at:
-        say(f"click {button} in the browser at {at[0]}", web(f"click {at[0][0]:.0f} {at[0][1]:.0f}"))
+    say("what it is", lua("local m = GetTopModal() local p = m:Parent() return {m:GetClass(), m.name, p and p:GetClass(), p and p.name}"))
+    # The web remote doesn't show it (another user's screen), so it's answered the way the app could: over the link.
+    say(f"{button}, pressed over our own link", td.js(PRESS % button))
     time.sleep(1)
-    if lua(TEXTS) != "none":
-        words("ask-still-" + button)
-        say("STILL OPEN; pressed on the console instead", lua(PRESS % button))
-        time.sleep(1)
     say("question", lua(TEXTS)), say("ask", ask())
-    say("Group 1 after (5 = overwritten, 3 = as it was)", lua(G % 1))
+    say("Group 1 after (8 = merged, 3 = as it was)", lua(G % 1))
     say("1 s after the answer", lua(LINE)), say("name of Sequence 31", lua("return ObjectList('Sequence 31')[1].name"))
     time.sleep(1.5)
     say("2.5 s after the answer", lua(LINE))
     send("hi")
     if (lua(LINE) or {}).get("line"):
         send("key", "ESC")
-    n = 71 if button == "Overwrite" else 72
+    n = 71 if button == "Merge" else 72
     send("key", "STORE"), send("tap", f"Group {n}|Group {n}")
     time.sleep(0.4)
     say(f"Group {n}, new", lua(G % n)), say("line", lua(LINE))
@@ -107,12 +74,6 @@ for button in ("Overwrite", "Cancel"):
     say("after CLEAR three times", lua(LINE))
     send("ma", "1"), send("ma", "0")
 shot("ask-end")
-try:
-    web("end")
-except OSError:
-    pass
-p.kill()
-
 print("===== time from key to its reply, 50 times each, ms")
 for op, b in (("hi", ""), ("key", "NUM1"), ("bank", "1"), ("tap", "Group 1|Group 1")):
     if op == "tap":
