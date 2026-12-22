@@ -16,7 +16,7 @@ import win  # noqa: E402
 from rigctl import RIG, log, out  # noqa: E402
 
 T0 = time.time()
-DEADLINE = T0 + 38 * 60
+DEADLINE = T0 + 39 * 60
 BIN = r"C:\Program Files\MALightingTechnology\gma3_2.5.1\bin"
 APP = "app_gma3.exe"
 summary = {"stages": [], "steps": {}}
@@ -135,8 +135,8 @@ def wait_ready(limit=1000):
                 win.press(w["hwnd"], "Yes")
             elif "at least 4 CPU cores" in t:
                 # Advice about smooth playback; it counts real cores and the runner has 4 threads on 2.
+                share_cpu()  # first, or onPC leaves this script no processor to press with
                 win.press(w["hwnd"], "OK")
-                share_cpu()
             else:
                 return False  # anything else is a refusal: report it, don't work around it
             time.sleep(1)
@@ -258,6 +258,22 @@ def restart(why):
     return up()
 
 
+def what_happened(name):
+    """What Windows and onPC say about a stop: the event log's entry, the windows, the end of onPC's own text log."""
+    stage("stopped", during=name, procs=procs(), windows=ma_windows())
+    log(ps("Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-4)} -ErrorAction SilentlyContinue | "
+           "Where-Object { $_.Message -match 'gma3|app_' } | Select-Object -First 4 | ForEach-Object { \"$($_.TimeCreated) $($_.ProviderName) $($_.Id)`n$($_.Message)\" }")[:3500])
+    base = "C:/ProgramData/MALightingTechnology"
+    new = [f for f in glob.glob(base + "/**/*", recursive=True) if os.path.isfile(f) and time.time() - os.path.getmtime(f) < 120]
+    log("   files of the last 2 minutes:", [(f[len(base):], os.path.getsize(f)) for f in sorted(new, key=os.path.getmtime)][-25:])
+    for f in new:
+        if f.lower().endswith((".log", ".txt")) and "crash" not in f.lower():
+            try:
+                log("   end of", f[len(base):], open(f, encoding="utf-8", errors="replace").read()[-1200:])
+            except OSError as e:
+                log("   ", f, e)
+
+
 def step(path):
     name = os.path.splitext(os.path.basename(path))[0]
     head = open(path, encoding="utf-8").read(400)
@@ -291,6 +307,8 @@ def step(path):
     res["beat"] = round(beat_age(), 1)
     summary["steps"][name] = res
     shot(name)
+    if not res["app"] or res["beat"] > 5:
+        what_happened(name)
     return res
 
 
@@ -327,6 +345,11 @@ def main():
         r = step(p)
         if (not r["app"] or r["beat"] > 5) and restarts < 3:
             restarts += 1
+            if r["app"] and main_window() and beat_age() > 5 and boot(2):
+                continue  # only our Lua had stopped (a new show can do that)
+            if time.time() > DEADLINE - 420:
+                stage("no time for another start")
+                break
             if not restart(f"after {os.path.basename(p)}: {r}"):
                 stage("did not come back")
                 return 1

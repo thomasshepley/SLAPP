@@ -91,7 +91,7 @@ print("== executors: flash, fader")
 print(td.js("""return {Cmd('Fixture 111 Thru 113 At 100'), Cmd('Store Sequence 31 "Flash me" /NoConfirmation'), Cmd('ClearAll'),
   Cmd('Assign Sequence 31 At Page 1.205'), Cmd('Set Page 1.205 Property "KeyPress" "Flash"'),
   Cmd('Set Page 1.205 Property "KeyUnpress" "Flash"')}"""))
-ACT = "local s = ObjectList('Sequence 31')[1] local e = ObjectList('Page 1.205')[1] return {active = s:HasActivePlayback(), key = e:Get('KeyPress', 1), un = e:Get('KeyUnpress', 1), fader = s:GetFader{token = 'FaderMaster'}, dmx = GetDMXValue and GetDMXValue(1, 6)}"
+ACT = "local s = ObjectList('Sequence 31')[1] local e = ObjectList('Page 1.205')[1] return {active = s:HasActivePlayback(), key = e:Get('KeyPress', 1), un = e:Get('KeyUnpress', 1), fader = s:GetFader{token = 'FaderMaster'}, dmx = GetDMXValue and GetDMXValue(1, 2)}"
 print("before", td.js(ACT))
 print("press", td.send("press", "1.205"))
 time.sleep(0.3)

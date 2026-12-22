@@ -56,8 +56,8 @@ local function add(type_, fid, patch, name)
     return AddFixtures{ mode = m, amount = 1, fid = tostring(fid), name = name, patch = { patch } }, m.name
   end)
 end
-for n = 1, 5 do add('dimmer', n, '5.' .. string.format('%03d', n), 'Dim ' .. n) end
-for n = 1, 3 do add('mac aura', 110 + n, '6.' .. string.format('%03d', 1 + (n - 1) * 20), 'Aura ' .. n) end
+for n = 1, 5 do add('dimmer', n, '1.' .. string.format('%03d', 200 + n), 'Dim ' .. n) end
+for n = 1, 3 do add('mac aura', 110 + n, '2.' .. string.format('%03d', 1 + (n - 1) * 20), 'Aura ' .. n) end
 step('commit: cd Root', function() return Cmd('ChangeDestination Root'), dest() end)
 step('wait', function() end)
 step('read back', function()

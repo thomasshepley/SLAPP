@@ -72,11 +72,14 @@ q("question", MODAL)
 shot("after-patch")
 
 print("== 4. a preset made in Preview")
+OUT = "return {GetDMXValue(201, 1), GetDMXValue(202, 1)}"
+q("output before", OUT)
 VAL = "local u = GetUIChannelIndex(ObjectList('Fixture 1')[1]:Get('SubfixtureIndex') or 0, GetAttributeIndex('Dimmer')) return {ui = u, value = u and GetRTChannel and tostring(GetRTChannel(GetUIChannel(u).rt_channel or 0)) or 'n/a'}"
 for c in ("Preview On", "Fixture 1 At 50",
           'Store Preset 1.900 /Programmer /Active /Universal /Embed "No" /MAtricks "No" /KeepActivation "No" /NoConfirmation',
           "ClearAll", "Preview Off"):
     q(c, f"return Cmd({json.dumps(c)})", 0.4)
+    q("  output", OUT)
 q("preset 1.900", "local p = ObjectList('Preset 1.900')[1] return p and {p.name, p:ToAddr(), GetPresetData(p, false, false)} or 'none'")
 q("question", MODAL)
 q("environment and programmer", "return {tostring(CurrentEnvironment and CurrentEnvironment().name), SelectionCount()}")
@@ -102,12 +105,23 @@ before = q("fixtures before", FIX)
 q("run it", "return CmdIndirect('Plugin 900')", 3)
 q("question", MODAL)
 shot("plugin-question")
-q("Escape", "Keyboard(1, 'press', 'Escape') Keyboard(1, 'release', 'Escape') return 'sent'", 2)
-q("question after Escape", MODAL)
+PRESS = """
+local hit
+local function walk(h, d) if d > 9 then return end for _, c in ipairs(h:UIChildren() or {}) do if c:GetClass() == 'Button' and c.Text == '%s' then hit = c end walk(c, d + 1) end end
+local m = GetTopModal() if not m then return 'no question' end walk(m, 0)
+if not hit then return 'no such button' end
+local r, d = hit:Get('AbsRect'), m:GetDisplayIndex() local x, y = math.floor(r.x + r.w / 2), math.floor(r.y + r.h / 2)
+Mouse(d, 'move', x, y) Mouse(d, 'press', 'Left') Mouse(d, 'release', 'Left') return {x, y}"""
+q("press Cancel", PRESS % "Cancel", 2)
+q("question after Cancel", MODAL)
 shot("plugin-cancelled")
 q("fixtures after", FIX)
 
-print("== 8. the whole build")
+way = int(open("C:/rig/state/way.txt").read()) if os.path.exists("C:/rig/state/way.txt") else 0
+print("== 8. the whole build, waiting the way that passed:", way)
+if not way:
+    raise SystemExit("no way passed")
+print("stand-in ->", td.run(open("C:/rig/files/start_way.lua", encoding="utf-8").read()), td.run(f"RIGWAY = {way}"))
 code = open("C:/rig/files/starter/odd-live.lua", encoding="utf-8").read()
 print("run ->", td.run(code, 20))
 td.send("want", "jb")
@@ -120,6 +134,8 @@ while time.time() < end:
     if not j:
         continue
     j = j[-1]
+    if not isinstance(j, dict):
+        continue
     for l in (j.get("log") or [])[n:]:
         print("  log:", l)
         n += 1
@@ -135,6 +151,7 @@ while time.time() < end:
         break
 else:
     print("  NOT FINISHED IN TIME")
+print(open("C:/rig/state/build.txt", encoding="utf-8", errors="replace").read()[-9000:] if os.path.exists("C:/rig/state/build.txt") else "no build.txt")
 shot("build-end")
 q("question", MODAL)
 q("fixtures 101/102", "local t = {} for _, n in ipairs{101, 102} do local f = ObjectList('Fixture ' .. n)[1] t[#t+1] = f and {f.name, (f:Get('Patch', 1)), (f:Get('FixtureType', 1)), (f:Get('Mode', 1))} or 'none' end return t")
@@ -143,3 +160,29 @@ for _, k in ipairs{'Groups', 'Sequences', 'Macros', 'MAtricks', 'Layouts', 'Page
 for _, pp in ipairs(p.PresetPools:Children()) do local l = {} for _, o in ipairs(pp:Children()) do if #l < 40 then l[#l+1] = tostring(o.no) .. ' ' .. o.name end end if #l > 0 then t['Preset ' .. pp.name] = l end end
 return t""")
 q("show", SHOW)
+print("== pictures")
+q("windows", """
+local sc = GetScreenContent(CurrentScreenConfig(), 1)
+local r = {sc and sc:GetClass(), sc and #sc:Children()}
+if not sc then return r end
+for i, w in ipairs{{'WindowGroupPool', 0, 0, 9, 2}, {'WindowPresetPool', 0, 2, 9, 3}, {'WindowLayoutView', 9, 0, 8, 5}} do
+  local ok, h = pcall(sc.Append, sc, w[1])
+  r[#r + 1] = {w[1], ok, tostring(h)}
+  if ok and h then for k, v in pairs{X = w[2], Y = w[3], W = w[4], H = w[5]} do r[#r + 1] = {k, pcall(h.Set, h, k, v)} end end
+end
+return r""", 3)
+shot("build-windows")
+q("question", MODAL)
+q("start a phaser", """
+for _, pp in ipairs(DataPool().PresetPools:Children()) do for _, o in ipairs(pp:Children()) do local n = o.name:lower()
+  if n:find('sine') or n:find('chase') or n:find('circle') or n:find('wave') then
+    return {o:ToAddr(), o.name, (Cmd('Fixture 101 + 102')), (Cmd('At 50')), (Cmd('At ' .. o:ToAddr()))} end end end return 'no phaser preset found'""", 1.5)
+shot("build-phaser-1")
+time.sleep(0.7)
+shot("build-phaser-2")
+q("ClearAll", "return Cmd('ClearAll')")
+q("patch window", "return CmdIndirect('Menu \"Patch\"')", 4)
+shot("build-patch")
+q("Escape", "Keyboard(1, 'press', 'Escape') Keyboard(1, 'release', 'Escape') return CmdObj().Destination:ToAddr()", 2)
+shot("build-after")
+q("save", "return CmdIndirect('SaveShow')", 3)
