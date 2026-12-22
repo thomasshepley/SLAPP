@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GMA3 DataVersion="2.0.0.0">
+    <Plugin Name="Starter Film set" Author="TitanDeck" Version="1.0.0.0">
+        <ComponentLua Name="Starter" FileName="titandeck_starter_film_set.lua" />
+    </Plugin>
+</GMA3>

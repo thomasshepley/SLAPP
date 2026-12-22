@@ -69,6 +69,19 @@ def click(x, y):
         time.sleep(0.1)
 
 
+def wheel(x, y, n):
+    u.SetCursorPos(int(x), int(y))
+    for _ in range(abs(n)):
+        i = INPUT(type=0)
+        i.u.mi = MI(0, 0, (120 if n > 0 else -120) & 0xFFFFFFFF, 0x800, 0, 0)
+        u.SendInput(1, C.byref(i), C.sizeof(i))
+        time.sleep(0.03)
+
+
+def place(hwnd, x, y, w, h):
+    return bool(u.SetWindowPos(W.HWND(hwnd), None, x, y, w, h, 4))
+
+
 def windows():
     """Visible top-level windows: hwnd, pid, title, class, rect."""
     out = []

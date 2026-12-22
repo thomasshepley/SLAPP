@@ -93,7 +93,7 @@ step('encoder bar pool', function()
   end
   return t
 end)
-step('select', function() return Cmd('Fixture 101 Thru 103'), SelectionCount(), SelectionFirst() end)
+step('select', function() return Cmd('Fixture 111 Thru 113'), SelectionCount(), SelectionFirst() end)
 step('encoder bar on screen 1', function() local g = GetDisplayByIndex(1).EncoderBarContainer.EncoderBarGrid return P.kids(g), P.kids(g.EncoderBar), P.kids(g.EncoderBarBase) end)
 step('programmer', function()
   Cmd('Attribute "Pan" At 25') Cmd('Attribute "Dimmer" At 40')

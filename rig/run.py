@@ -1,5 +1,6 @@
 """Installs and starts grandMA3 onPC on the runner, gets rig/boot.lua going inside it, then runs every
 rig/probes/*.lua and rig/outside/*.py|*.ps1 in file-name order. Results land in C:/rig/out."""
+import ctypes
 import glob
 import json
 import os
@@ -16,7 +17,7 @@ import win  # noqa: E402
 from rigctl import RIG, log, out  # noqa: E402
 
 T0 = time.time()
-DEADLINE = T0 + 33 * 60
+DEADLINE = T0 + 38 * 60
 BIN = r"C:\Program Files\MALightingTechnology\gma3_2.5.1\bin"
 APP = "app_gma3.exe"
 summary = {"stages": [], "steps": {}}
@@ -100,9 +101,10 @@ def main_window():
     return None
 
 
-def wait_ready(limit=420):
+def wait_ready(limit=900):
     """Answers the system-requirements question and waits for the main window with its command line."""
     end, last, seen, told = time.time() + limit, None, 0, set()
+    agreed = placed = 0
     while time.time() < end:
         time.sleep(4)
         im = win.grab()
@@ -142,7 +144,25 @@ def wait_ready(limit=420):
             win.click(*find(words, r"^yes$"))
             stage("answered system requirement warning")
             continue
-        if main_window():
+        w = main_window()
+        if w and placed != w["hwnd"]:
+            placed = w["hwnd"]
+            stage("window", **w)
+            log("   moved:", win.place(w["hwnd"], 0, 0, 1600, 900), main_window())
+            continue
+        if w and re.search(r"End ?User ?License ?Agreement", txt, re.I) and find(words, r"DO ?NOT ?agree"):
+            # The owner of the repo has accepted this agreement and asked for it to be accepted here for them.
+            yes = find(words, r"^\W*I ?agree\W*$")
+            if yes:
+                win.click(*yes)
+                stage("licence agreement: I agree", at=yes)
+            else:
+                win.wheel(800, 500, -60)
+            agreed += 1
+            time.sleep(2)
+            shot("licence")
+            continue
+        if w:
             seen += 1
             if find(words, r"\[Fixture\]|Admin.*>") or seen > 12:
                 stage("main window", window=main_window(), cmdline=find(words, r"\[Fixture\]|Admin.*>"))
@@ -184,6 +204,10 @@ def boot(tries=4):
                 return True
         shot(f"boot{n}-after")
     return False
+
+
+def load():
+    return ps("Get-Process app_*,python*,MsMpEng -ErrorAction SilentlyContinue | Format-Table Name,CPU,PriorityClass,@{n='MB';e={[int]($_.WS/1MB)}} -AutoSize")
 
 
 def alive():
@@ -248,6 +272,8 @@ def step(path):
 
 
 def main():
+    # onPC draws on the processor here and takes all of it; this script has to stay quick.
+    ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x80)
     os.makedirs(RIG + "/state", exist_ok=True)
     shutil.copy(HERE + "/boot.lua", RIG + "/boot.lua")
     if os.path.isdir(HERE + "/files"):
@@ -264,6 +290,7 @@ def main():
         log(ps("Get-WinEvent -FilterHashtable @{LogName='Application';Level=1,2;StartTime=(Get-Date).AddMinutes(-20);ProviderName='Application Error','Windows Error Reporting','Application Hang'} -MaxEvents 8 "
                "-ErrorAction SilentlyContinue | Format-List TimeCreated,ProviderName,Message"))
         return 1
+    log(load())
     files = sorted(glob.glob(HERE + "/probes/*.lua") + glob.glob(HERE + "/outside/*.py") + glob.glob(HERE + "/outside/*.ps1"),
                    key=os.path.basename)
     restarts = 0

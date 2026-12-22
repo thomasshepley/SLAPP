@@ -25,7 +25,7 @@ def do(op, body="", wait=0.25):
 
 print("== store a group with keys (from the Timer)")
 do("cmd", "ClearAll")
-do("cmd", "Fixture 101 Thru 103")
+do("cmd", "Fixture 111 Thru 113")
 do("key", "STORE")
 for k in ("GROUP", "NUM5", "PLEASE"):
     do("key", k)
@@ -35,7 +35,7 @@ do("key", "ESC")
 print("== key STORE, then the pool item as a command, the way a tap on our own pool would send it")
 for via in ("CmdIndirect", "Cmd"):
     n = 6 if via == "CmdIndirect" else 7
-    do("cmd", "Fixture 101 Thru 103")
+    do("cmd", "Fixture 111 Thru 113")
     do("key", "STORE")
     print(via, "->", td.js(f"return {via}('Group {n}')"))
     st("then")
@@ -43,7 +43,7 @@ for via in ("CmdIndirect", "Cmd"):
     do("key", "ESC")
     do("key", "CLEAR")
 print("== the same with the line text: cmdtext .. 'Group n' run as one command")
-do("cmd", "Fixture 101 Thru 103")
+do("cmd", "Fixture 111 Thru 113")
 do("key", "STORE")
 print(td.js("local t = CmdObj().cmdtext .. 'Group 8' return {t, Cmd(t)}"))
 st("then")
@@ -54,7 +54,7 @@ print("== tap: finishes a waiting Store? with keyboard shortcuts as found, then 
 SC = "local p = CurrentProfile() local r = {} for i = 0, p:PropertyCount() - 1 do local n = p:PropertyName(i) if n:find('SHORT') then r[n] = tostring((p:Get(n, 1))) end end return r"
 for n, mode in ((41, "as found"), (42, "after F10"), (43, "after F10 again")):
     print("shortcuts", mode, td.js(SC))
-    do("cmd", "Fixture 101 Thru 103")
+    do("cmd", "Fixture 111 Thru 113")
     do("tap", f"Group {n}|Group {n}")
     do("key", "STORE")
     do("tap", f"Group {n}|Group {n}", 0.5)
@@ -88,10 +88,10 @@ print("selected 50 ms after CmdIndirect:", td.js("return RIGs"))
 td.send("cmd", "ClearAll")
 
 print("== executors: flash, fader")
-print(td.js("""return {Cmd('Fixture 101 Thru 103 At 100'), Cmd('Store Sequence 31 "Flash me" /NoConfirmation'), Cmd('ClearAll'),
+print(td.js("""return {Cmd('Fixture 111 Thru 113 At 100'), Cmd('Store Sequence 31 "Flash me" /NoConfirmation'), Cmd('ClearAll'),
   Cmd('Assign Sequence 31 At Page 1.205'), Cmd('Set Page 1.205 Property "KeyPress" "Flash"'),
   Cmd('Set Page 1.205 Property "KeyUnpress" "Flash"')}"""))
-ACT = "local s = ObjectList('Sequence 31')[1] local e = ObjectList('Page 1.205')[1] return {active = s:HasActivePlayback(), key = e:Get('KeyPress', 1), un = e:Get('KeyUnpress', 1), fader = s:GetFader{token = 'FaderMaster'}, dmx = GetDMXValue and GetDMXValue(1, 2)}"
+ACT = "local s = ObjectList('Sequence 31')[1] local e = ObjectList('Page 1.205')[1] return {active = s:HasActivePlayback(), key = e:Get('KeyPress', 1), un = e:Get('KeyUnpress', 1), fader = s:GetFader{token = 'FaderMaster'}, dmx = GetDMXValue and GetDMXValue(1, 6)}"
 print("before", td.js(ACT))
 print("press", td.send("press", "1.205"))
 time.sleep(0.3)
@@ -106,7 +106,7 @@ time.sleep(0.2)
 print(td.js(ACT))
 
 print("== encoders: Dimmer and Pan")
-td.send("cmd", "Fixture 101 Thru 103")
+td.send("cmd", "Fixture 111 Thru 113")
 time.sleep(0.3)
 VAL = "local t = {} for _, a in ipairs{'Dimmer', 'Pan', 'Tilt'} do local u = GetUIChannelIndex(SelectionFirst(), GetAttributeIndex(a)) local p = u and GetProgPhaser(u, false) t[a] = p and p[1] and p[1].absolute or 'none' end return t"
 for b, turns in (("1", ["Dimmer 10", "Dimmer 5", "Dimmer -3 fine"]), ("2", ["Pan 10", "Pan -4", "Pan 1 fine", "Tilt 20"])):

@@ -74,7 +74,8 @@ function D.tick()
  end
  local any
  for t,c in pairs(D.c) do if now-c.seen>12 then D.drop(t) else any=true end end
- if not any then D.close() return end
+ -- A long job finishes even if the device that asked has gone to sleep.
+ if not any and not (D.job and D.job.co) then D.close() return end
  if D.beat then
   local ok,e=pcall(D.beat,now)
   if not ok and e~=D.err then D.err=e Printf('TitanDeck: '..tostring(e)) end
