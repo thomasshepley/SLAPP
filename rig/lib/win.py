@@ -118,6 +118,41 @@ def dialog_text(hwnd):
     return out
 
 
+def press(hwnd, label):
+    """Clicks a standard dialog's button by its text."""
+    hit = []
+
+    def cb(h, _):
+        t = C.create_unicode_buffer(256)
+        u.GetWindowTextW(h, t, 256)
+        if t.value.replace("&", "").lower() == label.lower():
+            r = W.RECT()
+            u.GetWindowRect(h, C.byref(r))
+            hit.append(((r.left + r.right) // 2, (r.top + r.bottom) // 2))
+        return True
+
+    u.EnumChildWindows(W.HWND(hwnd), C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)(cb), 0)
+    if hit:
+        front(hwnd)
+        click(*hit[0])
+    return bool(hit)
+
+
+def schedule(pid, mask=None, priority=None):
+    """Which processors a process may use, and its priority class."""
+    k.OpenProcess.restype = W.HANDLE
+    h = W.HANDLE(k.OpenProcess(0x1200, False, pid))
+    k.GetPriorityClass.argtypes = [W.HANDLE]
+    was = k.GetPriorityClass(h)
+    ok = []
+    if mask:
+        ok.append(k.SetProcessAffinityMask(h, C.c_size_t(mask)))
+    if priority:
+        ok.append(k.SetPriorityClass(h, priority))
+    k.CloseHandle(h)
+    return dict(pid=pid, priority_was=hex(was), ok=ok)
+
+
 def front(hwnd):
     # The foreground lock only lifts for a process that just got input: tap ALT first.
     _key(0x12, False)
@@ -166,6 +201,6 @@ def ocr(im):
     import numpy as np
     if _ocr is None:
         from rapidocr_onnxruntime import RapidOCR
-        _ocr = RapidOCR()
+        _ocr = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)  # more only spin on a busy machine
     res, _ = _ocr(np.array(im.convert("RGB"))[:, :, ::-1])
     return [(t, sum(p[0] for p in b) / 4, sum(p[1] for p in b) / 4) for b, t, _s in (res or [])]

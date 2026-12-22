@@ -1,6 +1,5 @@
 """Installs and starts grandMA3 onPC on the runner, gets rig/boot.lua going inside it, then runs every
 rig/probes/*.lua and rig/outside/*.py|*.ps1 in file-name order. Results land in C:/rig/out."""
-import ctypes
 import glob
 import json
 import os
@@ -89,7 +88,8 @@ def install():
 
 
 def start():
-    subprocess.Popen([BIN + "\\app_system.exe", "HOSTTYPE=onPC"], cwd=BIN, creationflags=subprocess.CREATE_NEW_CONSOLE)
+    subprocess.Popen([BIN + "\\app_system.exe", "HOSTTYPE=onPC"], cwd=BIN, creationflags=subprocess.CREATE_NEW_CONSOLE,
+                     env=dict(os.environ, LP_NUM_THREADS="2"))  # lavapipe's own drawing threads
     stage("started")
 
 
@@ -101,75 +101,85 @@ def main_window():
     return None
 
 
-def wait_ready(limit=900):
-    """Answers the system-requirements question and waits for the main window with its command line."""
-    end, last, seen, told = time.time() + limit, None, 0, set()
-    agreed = placed = 0
+def share_cpu():
+    """onPC draws on the processor here and would take all of it: it gets three of the four, this script the last."""
+    for pid, exe in procs().items():
+        if pid not in shared:
+            shared.add(pid)
+            stage("processors", exe=exe, **win.schedule(pid, 0b0111, 0x20))
+
+
+shared = set()
+
+
+def wait_ready(limit=1000):
+    """Answers onPC's start-up notices and waits for the main window with its command line."""
+    end, last, placed, seen, agreed, full = time.time() + limit, None, 0, 0, 0, 0
     while time.time() < end:
-        time.sleep(4)
-        im = win.grab()
-        words = win.ocr(im)
-        txt = " | ".join(t for t, _, _ in words)
-        state = [(w["exe"], w["title"], w["cls"], w["rect"]) for w in ma_windows()]
-        if (txt[:400], str(state)) != last:
-            last = (txt[:400], str(state))
+        time.sleep(2)
+        ws = ma_windows()
+        state = str([(w["exe"], w["title"], w["cls"], w["rect"]) for w in ws])
+        if state != last:
+            last = state
             shot("start")
             log(sorted(set(procs().values())), state)
-            log("   ocr:", txt[:1500])
-        for w in ma_windows():
-            if w["cls"] == "#32770" and w["hwnd"] not in told:
-                told.add(w["hwnd"])
-                stage("onPC says", title=w["title"], text=win.dialog_text(w["hwnd"]))
-        if re.search(r"at least 4 CPU cores", txt) and find(words, r"^ok$"):
-            # Advice about smooth playback (it counts real cores; the runner has 4 threads): read it, press OK.
-            win.click(*find(words, r"^ok$"))
-            stage("answered the CPU cores notice")
-            time.sleep(3)
-            shot("after-cores")
-            log("   still running:", sorted(set(procs().values())))
-            continue
         if not procs():
             stage("onPC has closed itself")
             return False
-        fatal = [w for w in ma_windows() if re.search(r"initialization error", w["title"], re.I)]
-        if fatal:
-            stage("onPC refuses to start", title=fatal[0]["title"])
-            return False
-        if re.search(r"requirement", txt, re.I) and find(words, r"^yes$"):
-            tick = find(words, r"show.*(this )?message|again")
-            if tick:
-                win.click(tick[0], tick[1])
-                time.sleep(0.5)
-                shot("ticked")
-            win.click(*find(words, r"^yes$"))
-            stage("answered system requirement warning")
-            continue
+        dialogs = [w for w in ws if w["cls"] == "#32770"]
+        for w in dialogs:
+            said = win.dialog_text(w["hwnd"])
+            stage("onPC says", title=w["title"], text=said)
+            t = " ".join(said)
+            if "Do you really want to start" in t:
+                win.press(w["hwnd"], "Yes")
+            elif "at least 4 CPU cores" in t:
+                # Advice about smooth playback; it counts real cores and the runner has 4 threads on 2.
+                win.press(w["hwnd"], "OK")
+                share_cpu()
+            else:
+                return False  # anything else is a refusal: report it, don't work around it
+            time.sleep(1)
         w = main_window()
-        if w and placed != w["hwnd"]:
+        if dialogs or not w:
+            continue
+        share_cpu()
+        if placed != w["hwnd"]:
             placed = w["hwnd"]
             stage("window", **w)
-            log("   moved:", win.place(w["hwnd"], 0, 0, 1600, 900), main_window())
+            win.place(w["hwnd"], -8, 0, 1936, 1100)
+            log(load())
+            time.sleep(1)
             continue
-        if w and re.search(r"End ?User ?License ?Agreement", txt, re.I) and find(words, r"DO ?NOT ?agree"):
+        im = win.grab()
+        top = win.ocr(im.crop((0, 0, 1920, 170)))
+        log("   top:", " | ".join(t for t, _, _ in top)[:400])
+        if find(top, r"End ?User ?Licen"):
             # The owner of the repo has accepted this agreement and asked for it to be accepted here for them.
-            yes = find(words, r"^\W*I ?agree\W*$")
+            yes = find(top, r"^\W*I ?agree\W*$")
+            agreed += 1
             if yes:
                 win.click(*yes)
                 stage("licence agreement: I agree", at=yes)
-            else:
+            elif agreed % 4 == 0:
                 win.wheel(800, 500, -60)
-            agreed += 1
-            time.sleep(2)
+            time.sleep(3)
             shot("licence")
             continue
-        if w:
-            seen += 1
-            if find(words, r"\[Fixture\]|Admin.*>") or seen > 12:
-                stage("main window", window=main_window(), cmdline=find(words, r"\[Fixture\]|Admin.*>"))
-                return True
-        else:
-            seen = 0
+        seen += 1
+        words = win.ocr(im) if seen % 3 == 1 else []
+        if words:
+            log("   all:", " | ".join(t for t, _, _ in words)[:2500])
+            shot("main")
+        at = find(words, CMDLINE)
+        if at or seen > 15:
+            stage("main window", window=main_window(), cmdline=at)
+            log(load())
+            return True
     return False
+
+
+CMDLINE = r"\[Fixture\]|Admin.*>|Fixture ?[>\]]"
 
 
 def boot(tries=4):
@@ -188,7 +198,7 @@ def boot(tries=4):
             win.key("ESC")
             win.key("F10")
             time.sleep(0.5)
-        at = find(win.ocr(win.grab()), r"\[Fixture\]|Admin.*>")
+        at = find(win.ocr(win.grab()), CMDLINE)
         if at:
             win.click(at[0] + 250, at[1])
             time.sleep(0.5)
@@ -273,7 +283,7 @@ def step(path):
 
 def main():
     # onPC draws on the processor here and takes all of it; this script has to stay quick.
-    ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x80)
+    win.schedule(os.getpid(), 0b1000, 0x80)
     os.makedirs(RIG + "/state", exist_ok=True)
     shutil.copy(HERE + "/boot.lua", RIG + "/boot.lua")
     if os.path.isdir(HERE + "/files"):
@@ -283,6 +293,7 @@ def main():
            "(Get-CimInstance Win32_OperatingSystem).Caption; Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors; (Get-Process -Id $PID).SessionId; query session"))
     shot("desktop")
     install()
+    log(load())
     os.makedirs(out("probes/x")[:-2], exist_ok=True)
     if not up():
         shot("failed")

@@ -28,7 +28,7 @@ jobs:
       - name: Tools
         shell: pwsh
         run: |
-          pip install --quiet pillow numpy rapidocr-onnxruntime
+          pip install --quiet pillow numpy rapidocr-onnxruntime==1.4.4
           New-Item -ItemType Directory -Force C:\rig\node, C:\rig\dl, C:\rig\out | Out-Null
           Copy-Item rig\lib\*.js C:\rig\node\
           Set-Location C:\rig\node
