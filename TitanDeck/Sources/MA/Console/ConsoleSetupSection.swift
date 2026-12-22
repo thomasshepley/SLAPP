@@ -50,13 +50,13 @@ struct ConsoleSetupSection: View {
     private var ma3Help: some View {
         Group {
             Section {
-                step(1, "**Menu > In & Out > OSC**: turn on **Enable Input**, then add a line (New OSC Data) with **Port 8000** and **Receive Command** set to **Yes**.")
+                step(1, "**Menu > In & Out > OSC**: turn on **Enable Input**, then add a line (New OSC Data) with **Port 8000**, and both **Receive** and **Receive Command** set to **Yes**.")
                 step(2, "**Menu > Network > Web Remote**: turn it on. This is the console's screen in the app.")
                 step(3, "On a computer running onPC, let grandMA3 through its firewall when it asks.")
             } header: {
                 Text("On the grandMA3, once per show")
             } footer: {
-                Text("The OSC line is saved in the show file, so a new show needs it again. While it's connected, TitanDeck keeps one Quickey in the show (the first free one from 9001) to press the console's keys with.")
+                Text("The OSC line is saved in the show file, so a new show needs it again. While it's connected, TitanDeck keeps a Quickey in the show to press the console's keys with, and a second one on a page of its own for the MA key. They use the first free numbers from 9001.")
             }
             Section {
                 LabeledContent("OSC port") {

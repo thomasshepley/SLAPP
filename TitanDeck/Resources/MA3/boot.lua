@@ -15,7 +15,8 @@ if TD and TD.live then
  if so.gettime()-TD.at<2 then TD.add(T) return end
  pcall(TD.close)
 end
-local u=so.udp()
+-- Not udp(): on Windows that opens an IPv6 port, which never hears the app.
+local u=(so.udp4 or so.udp)()
 u:settimeout(0)
 local port
 for i=P,P+7 do if u:setsockname('*',i) then port=i break end end

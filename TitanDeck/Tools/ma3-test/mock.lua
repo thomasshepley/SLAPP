@@ -42,7 +42,7 @@ end
 local obj = M.obj
 
 M.codes = {}
-for c in ('STORE PLEASE CLEAR ESC UNDO GROUP PRESET THRU NUM1 NUM2 NUM4 DOT MOVE'):gmatch('%S+') do M.codes[c] = true end
+for c in ('STORE PLEASE CLEAR ESC UNDO GROUP PRESET THRU NUM1 NUM2 NUM4 DOT MOVE MA1'):gmatch('%S+') do M.codes[c] = true end
 M.codes.OOPS = true
 
 function M.show()
@@ -57,6 +57,7 @@ function M.show()
   M.page = obj('Page', { name = 'Songs', no = 1 }, M.execs)
   M.groups = obj('Groups', { name = 'Groups' }, { obj('Group', { name = 'Spots', no = 1 }), obj('Group', { name = 'Wash', no = 5 }) })
   M.quickeys = obj('Quickeys', { name = 'Quickeys' }, {})
+  M.pages = obj('Pages', { name = 'Pages' }, { M.page })
   M.pool = obj('DataPool', { Groups = M.groups, Quickeys = M.quickeys, Sequences = obj('Sequences', {}, { seq }),
     PresetPools = obj('PresetPools', {}, { obj('Presets', { name = 'Dimmer' }, {}) }) })
   local selector = obj('Selector', { name = 'EncoderBankSelector', SelectedItemValueI64 = '1' })
@@ -79,7 +80,7 @@ function M.show()
 end
 M.show()
 
-local pools = { Quickey = function() return M.quickeys end }
+local pools = { Quickey = function() return M.quickeys end, Page = function() return M.pages end }
 function ObjectList(s)
   local kind, n = s:match('^(%a+) ([%d.]+)$')
   if kind == 'Master' then return { obj('Master', { faders = { FaderMaster = 100 } }) } end
@@ -92,6 +93,13 @@ function Cmd(s)
   if n then table.insert(M.quickeys._c, obj('Quickey', { no = tonumber(n), name = '', Note = '', Code = '' })) end
   n = s:match('^Press Quickey (%d+)')
   if n then M.keys[#M.keys + 1] = ObjectList('Quickey ' .. n)[1].Code end
+  n = s:match('^Store Page (%d+)')
+  if n then table.insert(M.pages._c, obj('Page', { no = tonumber(n), name = '', Note = '' })) end
+  -- A Quickey on an executor is down for as long as the executor is.
+  local q, e = s:match('^Assign Quickey (%d+) At Page ([%d.]+)$')
+  if q then M.on = M.on or {} M.on[e] = ObjectList('Quickey ' .. q)[1] end
+  local what, at = s:match('^(%a+) Page ([%d.]+)$')
+  if at and M.on and M.on[at] and M.on[at].Code == 'MA1' then M.root._p.MASTATE = what == 'Press' end
   return 'OK'
 end
 CmdIndirect = Cmd
@@ -140,14 +148,16 @@ end
 -- A pretend network: packets in, packets out.
 M.inbox, M.outbox, M.taken = {}, {}, {}
 package.preload.socket = function()
-  return { gettime = function() return M.now end, udp = function()
+  -- As on onPC under Windows: a plain udp() is IPv6 and hears nothing from an iPad.
+  local function udp(deaf)
     local u = {}
     function u:settimeout() end
     function u:setsockname(_, p) if M.taken[p] then return nil, 'address already in use' end M.taken[p] = true u.p = p return 1 end
-    function u:receivefrom() local m = table.remove(M.inbox, 1) if m then return m[1], m[2], m[3] end return nil, 'timeout' end
+    function u:receivefrom() if deaf then return nil, 'timeout' end local m = table.remove(M.inbox, 1) if m then return m[1], m[2], m[3] end return nil, 'timeout' end
     function u:sendto(s, ip, p) M.outbox[#M.outbox + 1] = { s, ip, p } return #s end
     function u:close() M.taken[u.p] = nil end
     return u
-  end }
+  end
+  return { gettime = function() return M.now end, udp = function() return udp(true) end, udp4 = function() return udp() end }
 end
 return M

@@ -23,15 +23,19 @@ briefly when they come up, and keep it conversational.
   asked (`ConsoleRequest`); `MA3Link` and `MA2Link` each speak their console's language. `ConsoleStore` sits on top and
   is all the views know. It never touches Titan, Deck or Remote.
 - **grandMA3 needs nothing installed.** `Resources/MA3/boot.lua` goes over the console's own OSC input in pieces
-  (`/cmd` with `Lua "..."`; needs Enable Input and a line with Receive Command = Yes), opens a UDP port on the console
+  (`/cmd` with `Lua "..."`; needs Enable Input and a line with Receive = Yes and Receive Command = Yes), opens a UDP port on the console
   (8800 to 8807), and everything after goes over that. `core.lua` follows over that port, with a fingerprint
   of itself in it (`MA3Wire.stamped`), so a console running an older one gets the new one.
 - **Rules for the console code** (it runs in a `Timer`, on the thread that draws the console's screens): never wait,
   never loop unbounded, guard every read, `CmdIndirect` for anything that could open a question on screen. boot.lua may
   not contain a double quote, a dollar sign or `]==]`.
 - **Hard keys are Quickeys.** The console code keeps one Quickey ("TitanDeck key", note TitanDeck, first free from
-  9001), sets its Code and presses it. A Quickey pressed directly is always one whole tap. The MA key is the
-  keyboard's left Shift.
+  9001), sets its Code and presses it. A Quickey pressed directly is always one whole tap. The MA key has to
+  stay down, so it's a second Quickey (code MA1) on an executor of a page of its own (both the first free from 9001),
+  held by pressing that executor. A Shift sent with `Keyboard()` does nothing on onPC.
+- **Found on the real onPC 2.5.1.1** (Windows): it runs Lua 5.5 (CI has 5.4: a loop variable can't be assigned to). A
+  plain `socket.udp()` opens an IPv6 port there and never hears the app, so boot.lua uses `udp4()`. An OSC command of
+  2000 bytes runs, one of 4000 silently doesn't. The mock has the first two quirks; keep adding them as they're found.
 - **Showfile Starter** (`MA/Starter/`, `Resources/MA3/starter.lua`): the app plans the rig (`RigPlan`), writes a recipe
   into starter-live.lua (over the link) or starter-plugin.lua (USB stick), and the console builds it as a long job
   (`D.start`), which carries on if the iPad sleeps and tidies up when asked to stop. It saves under a new name before

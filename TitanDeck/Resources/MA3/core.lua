@@ -317,29 +317,35 @@ end
 -- does what the console's own key does: Store, then a tap on a pool, stores.
 -- Pressing a Quickey directly is always one whole press and let-go.
 local MARK = 'TitanDeck'
-local function isMine(q) return q ~= nil and tostring(field(q, 'Note') or shown(q, 'Note') or '') == MARK end
-local function quickey()
-  if D.quickey then
-    local q = try(function() return (ObjectList('Quickey ' .. D.quickey)[1]) end)
-    if isMine(q) then return q, D.quickey end
-    D.quickey = nil
+local function object(ref) return try(function() return (ObjectList(ref)[1]) end) end
+-- The object of this kind that TitanDeck made, found by its note, or a new one
+-- on the first free number from 9001. Anything else's is left alone.
+local function own(kind, note, name)
+  D.own = D.own or {}
+  local id = kind .. ' ' .. note
+  local function mine(o) return o ~= nil and tostring(field(o, 'Note') or shown(o, 'Note') or '') == note end
+  if D.own[id] then
+    local o = object(kind .. ' ' .. D.own[id])
+    if mine(o) then return o, D.own[id] end
+    D.own[id] = nil
   end
   local free
   for n = 9001, 9020 do
-    local q = try(function() return (ObjectList('Quickey ' .. n)[1]) end)
-    if isMine(q) then D.quickey = n return q, n end
-    if q == nil and not free then free = n end
+    local o = object(kind .. ' ' .. n)
+    if mine(o) then D.own[id] = n return o, n, true end
+    if o == nil and not free then free = n end
   end
-  if not free then error('No free Quickey from 9001 to 9020 for TitanDeck to use.', 0) end
-  Cmd('Store Quickey ' .. free .. ' /NoConfirmation')
-  local q = try(function() return (ObjectList('Quickey ' .. free)[1]) end)
-  if q == nil then error('The console would not make the Quickey TitanDeck presses keys with.', 0) end
-  q:Set('Name', 'TitanDeck key')
-  q:Set('Note', MARK)
-  if not isMine(q) then error('Quickey ' .. free .. ' did not take TitanDeck\'s mark.', 0) end
-  D.quickey = free
-  return q, free
+  if not free then error('No free ' .. kind .. ' from 9001 to 9020 for TitanDeck to use.', 0) end
+  Cmd('Store ' .. kind .. ' ' .. free .. ' /NoConfirmation')
+  local o = object(kind .. ' ' .. free)
+  if o == nil then error('The console would not make the ' .. kind .. ' TitanDeck presses keys with.', 0) end
+  o:Set('Name', name)
+  o:Set('Note', note)
+  if not mine(o) then error(kind .. ' ' .. free .. ' did not take TitanDeck\'s mark.', 0) end
+  D.own[id] = free
+  return o, free
 end
+local function quickey() return own('Quickey', MARK, 'TitanDeck key') end
 
 local function key(code)
   if not code:match('^[%u%d_]+$') then error('Not a key: ' .. code, 0) end
@@ -384,10 +390,37 @@ function ops.tap(_, b)
 end
 
 -- The MA key is the only one that has to stay down for others to mean
--- something else. On grandMA3 it's the keyboard's left Shift.
+-- something else. A Quickey pressed directly can't stay down, and onPC takes
+-- no notice of a Shift sent to it, but a Quickey on an executor stays down for
+-- as long as the executor does. So TitanDeck has a page of its own for it.
+local function maDown() return try(function() return Root().MASTATE end) == true end
+local function maExecutor()
+  local q, n = own('Quickey', MARK .. ' MA', 'TitanDeck MA')
+  if shown(q, 'Code') ~= 'MA1' then q:Set('Code', 'MA1') end
+  local _, p = own('Page', MARK, 'TitanDeck')
+  local ref = p .. '.101'
+  if D.maOn ~= ref .. ' ' .. n then
+    Cmd('Assign Quickey ' .. n .. ' At Page ' .. ref)
+    D.maOn = ref .. ' ' .. n
+  end
+  return ref
+end
 function ops.ma(c, b)
-  c.ma = b == '1' or nil
-  Keyboard(1, b == '1' and 'press' or 'release', 'LeftShift')
+  if b ~= '1' then
+    c.ma = nil
+    -- Another device may still have it down.
+    for _, o in pairs(D.c) do if o.ma then return '' end end
+    if D.maRef then Cmd('Unpress Page ' .. D.maRef) end
+    return ''
+  end
+  D.maRef = maExecutor()
+  c.ma = true
+  Cmd('Press Page ' .. D.maRef)
+  if not maDown() then
+    c.ma = nil
+    Cmd('Unpress Page ' .. D.maRef)
+    error('The console did not take the MA key.', 0)
+  end
   return ''
 end
 
@@ -506,7 +539,7 @@ end
 
 function D.gone(c)
   for e in pairs(c.held or {}) do pcall(Cmd, 'Unpress Page ' .. e) end
-  if c.ma then pcall(Keyboard, 1, 'release', 'LeftShift') end
+  if c.ma then pcall(ops.ma, c, '0') end
   c.held, c.ma = nil, nil
 end
 

@@ -77,7 +77,7 @@ check('a key the console lacks is said to be', k == 'no' and #M.keys == 3, v)
 k, v = send('key', 'x y')
 check('nonsense is refused', k == 'no')
 M.quickeys._c = { M.obj('Quickey', { no = 9001, name = 'Theirs', Note = 'mine' }) }
-TD.quickey = nil
+TD.own = nil
 send('key', 'STORE')
 check("someone else's Quickey is left alone", M.quickeys._c[1].name == 'Theirs' and M.quickeys._c[2].no == 9002)
 
@@ -89,6 +89,17 @@ M.line.cmdtext = 'Store '
 send('tap', 'Preset 4.12|At Preset 4.12')
 check('a tap finishes the command', table.concat(M.keys, ' ') == 'PRESET NUM4 DOT NUM1 NUM2 PLEASE', table.concat(M.keys, ' '))
 M.line.cmdtext = ''
+
+-- the MA key stays down, on a page of TitanDeck's own
+M.ran, M.keys = {}, {}
+k, v = send('ma', '1')
+check('MA goes down', k == 'ok' and M.root.MASTATE == true and #M.pages._c == 2 and M.pages._c[2].no == 9001, v)
+send('key', 'STORE')
+check('and stays down for the next key', M.root.MASTATE == true and M.keys[#M.keys] == 'STORE')
+send('ma', '0')
+check('and comes up', M.root.MASTATE == false)
+send('ma', '1') send('ma', '0')
+check('its page and key are made once', #M.pages._c == 2 and #M.quickeys._c == 3, #M.quickeys._c)
 
 -- executors, faders, encoders
 M.ran = {}
@@ -150,9 +161,10 @@ check('a job that fails says why', TD.job.failed == 'no such fixture', TD.job.fa
 -- letting go
 M.ran = {}
 send('press', '1.101') send('ma', '1')
+check('MA is down before it goes quiet', M.root.MASTATE == true)
 M.step(13)
 local all = table.concat(M.ran, '|')
-check('a device that goes quiet lets go', all:find('Unpress Page 1.101', 1, true) and all:find('Keyboard release LeftShift', 1, true), all)
+check('a device that goes quiet lets go', all:find('Unpress Page 1.101', 1, true) and M.root.MASTATE == false, all)
 check('with nobody left it stops', TD.live == false and not M.taken[8800])
 M.step(30)
 check('and no timer is left running', #M.timers == 0, #M.timers)
