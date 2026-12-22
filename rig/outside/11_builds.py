@@ -62,10 +62,8 @@ for _, pp in ipairs(p.PresetPools:Children()) do local l = {} for _, o in ipairs
 return t"""), ensure_ascii=False))
 
 
-print("===== the odd recipe exactly as shipped")
+print("===== the odd recipe, with \"Robin MegaPointe\" in its names as the app sends it now")
 td = fresh()
-build(td, "odd-live.lua")
-print("===== the odd recipe with \"Robin MegaPointe\" added to its names (rig only)")
 build(td, "odd-robin-live.lua")
 made("101, 102")
 shot("odd-end")

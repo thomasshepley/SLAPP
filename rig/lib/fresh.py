@@ -58,7 +58,7 @@ def fresh():
     answer(["Cancel", "Ok", "OK"])
     lua("Cmd('ClearAll') return CmdIndirect('LoadShow \"Rig base\"')")
     time.sleep(4)
-    answer(["Don't Save", "Don't save", "No", "Load", "OK", "Ok", "Yes"], 25)
+    answer(["Do not save", "Load", "OK", "Ok", "Yes"], 25)
     td = connect()
     print("  ", json.dumps(lua(STATE)), "link:", td.send("hi"))
     return td
