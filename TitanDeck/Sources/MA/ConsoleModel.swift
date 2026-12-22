@@ -220,3 +220,52 @@ struct ConsoleError: LocalizedError, Equatable {
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
 }
+
+// MARK: - Reading what a console sends
+
+// Anything it leaves out has its usual value, so a console that can't say one
+// thing (or only says why it can't) still gets the rest shown.
+
+private extension KeyedDecodingContainer {
+    func value<T: Decodable>(_ key: Key, _ usual: T) -> T {
+        (try? decodeIfPresent(T.self, forKey: key)) ?? usual
+    }
+
+    func maybe<T: Decodable>(_ key: Key) -> T? {
+        (try? decodeIfPresent(T.self, forKey: key)) ?? nil
+    }
+}
+
+extension ConsoleStatus {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(show: c.maybe(.show), user: c.maybe(.user), profile: c.maybe(.profile), station: c.maybe(.station),
+                  version: c.maybe(.version), line: c.value(.line, ""), last: c.value(.last, ""),
+                  selected: c.value(.selected, 0), page: c.value(.page, 1), pageName: c.maybe(.pageName),
+                  blind: c.maybe(.blind), highlight: c.maybe(.highlight), solo: c.maybe(.solo),
+                  preview: c.maybe(.preview), ma: c.maybe(.ma), unsaved: c.maybe(.unsaved))
+    }
+}
+
+extension ConsoleEncoders {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(banks: c.value(.banks, []), bank: c.value(.bank, 1), page: c.value(.page, 1),
+                  slots: c.value(.slots, []), why: c.maybe(.why))
+    }
+}
+
+extension ConsoleExecutors {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(page: c.value(.page, 1), items: c.value(.items, []), why: c.maybe(.why))
+    }
+}
+
+extension ConsoleCues {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(sequence: c.maybe(.sequence), name: c.maybe(.name), on: c.maybe(.on),
+                  items: c.value(.items, []), count: c.maybe(.count))
+    }
+}

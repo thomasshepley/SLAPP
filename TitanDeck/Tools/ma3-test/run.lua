@@ -7,22 +7,24 @@ local function check(name, ok, got)
 end
 local function read(p) local f = assert(io.open('../../Resources/MA3/' .. p)) local s = f:read('a') f:close() return s end
 
--- The loader exactly as MA3Loader.swift sends it.
-local function loader(port, token)
+-- The loader exactly as MA3Wire.swift sends it: pieces, then run.
+local function start(port, token)
   local out = {}
   for l in read('boot.lua'):gmatch('[^\n]+') do
     l = l:gsub('^%s+', '')
     if l ~= '' and l:sub(1, 2) ~= '--' then out[#out + 1] = l end
   end
-  return (table.concat(out, ' '):gsub('@PORT@', port):gsub('@TOKEN@', token))
+  local boot, n = table.concat(out, ' '), 0
+  check('loader is safe inside a command', not boot:find('["$]') and not boot:find(']==]', 1, true))
+  TDB = {}
+  for i = 1, #boot, 800 do n = n + 1 assert(load('TDB=TDB or {} TDB[' .. n .. ']=[==[' .. boot:sub(i, i + 799) .. ']==]'))() end
+  assert(load(("local t=TDB TDB=nil if t and #t==%d then load(table.concat(t))(%d,'%s') end"):format(n, port, token)))()
+  check('nothing left behind', TDB == nil)
 end
-local boot = loader('8800', 'abc123')
-check('loader has no double quotes', not boot:find('"', 1, true))
-check('loader is short enough for one command', #boot < 3600, #boot)
-assert(load(boot))()
+start(8800, 'abc123')
 check('loader opens a port', TD and TD.live and TD.port == 8800)
 local old = TD
-assert(load(loader('8800', 'def456')))()
+start(8800, 'def456')
 check('a second device shares it', TD == old and TD.c.def456 and TD.c.abc123)
 
 local q = 0
@@ -146,7 +148,14 @@ check('with nobody left it stops', TD.live == false and not M.taken[8800])
 M.step(30)
 check('and no timer is left running', #M.timers == 0, #M.timers)
 M.taken[8800] = true
-assert(load(boot))()
+start(8800, 'abc123')
 check('it starts again, on the next free port', TD.live and TD.port == 8801 and TD.v == 0)
+-- loading a show can end the timers but leave the rest: start afresh
+M.timers = {}
+M.now = M.now + 10
+local dead = TD
+M.taken[8800] = nil
+start(8800, 'abc123')
+check('a dead one is replaced', TD ~= dead and TD.port == 8800 and not M.taken[8801])
 print(passed .. ' passed, ' .. failed .. ' failed')
 os.exit(failed == 0)
