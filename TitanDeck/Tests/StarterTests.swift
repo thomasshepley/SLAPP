@@ -304,6 +304,13 @@ final class StarterTests: XCTestCase {
         XCTAssertFalse(plugin.contains("@RECIPE@") || plugin.contains("@SUMMARY@"))
     }
 
+    func testLogLines() {
+        let lines = StarterLogLine.lines(["Done: 12 Spots patched", "Problem: Main: no cues", "Something else"])
+        XCTAssertEqual(lines.map(\.kind), [.done, .problem, .note])
+        XCTAssertEqual(lines.map(\.text), ["12 Spots patched", "Main: no cues", "Something else"])
+        XCTAssertEqual(StarterLogLine.lines(nil), [])
+    }
+
     // MARK: The plugin
 
     func testPluginFiles() throws {

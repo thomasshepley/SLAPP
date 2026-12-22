@@ -125,3 +125,23 @@ enum StarterLua {
         ])
     }
 }
+
+/// One line of what the console said it did (`log` in starter.lua).
+struct StarterLogLine: Equatable, Identifiable {
+    enum Kind: String, CaseIterable { case done = "Done", skipped = "Skipped", problem = "Problem", note = "Note" }
+
+    var id: Int
+    var kind: Kind
+    var text: String
+
+    init(id: Int, line: String) {
+        self.id = id
+        let hit = Kind.allCases.first { line.hasPrefix($0.rawValue + ": ") }
+        kind = hit ?? .note
+        text = hit.map { String(line.dropFirst($0.rawValue.count + 2)) } ?? line
+    }
+
+    static func lines(_ log: [String]?) -> [StarterLogLine] {
+        (log ?? []).enumerated().map { StarterLogLine(id: $0.offset, line: $0.element) }
+    }
+}
