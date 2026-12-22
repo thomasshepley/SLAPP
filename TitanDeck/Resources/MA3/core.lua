@@ -473,7 +473,12 @@ function D.start(name, fn)
   job.co = coroutine.create(function() return fn(wait, note, log) end)
   D.job = job
 end
-function ops.stop() if D.job then D.job.stop = true end return '' end
+function ops.stop()
+  local job = D.job
+  -- A job that has something to tidy up is asked, not dropped.
+  if job and job.ask then job.ask() elseif job then job.stop = true end
+  return ''
+end
 
 local function work(now)
   local job = D.job

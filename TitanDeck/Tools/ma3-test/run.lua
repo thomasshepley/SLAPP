@@ -159,6 +159,22 @@ check('and no timer is left running', #M.timers == 0, #M.timers)
 M.taken[8800] = true
 start(8800, 'abc123')
 check('it starts again, on the next free port', TD.live and TD.port == 8801 and TD.v == 0)
+-- the iPad goes to sleep half way through a long job
+M.step(0.1)
+local ended
+TD.start('Long', function(wait) for _ = 1, 20 do wait(1) end ended = true return 'built' end)
+M.step(15)
+check('a long job outlives its device', TD.live and not ended)
+M.step(10)
+check('and then it stops', ended and TD.live == false)
+start(8801, 'abc123')
+local asked
+TD.job = nil
+TD.start('Tidy', function(wait) while not asked do wait(0.1) end return 'tidied' end)
+TD.job.ask = function() asked = true end
+send('stop', '')
+M.step(0.5)
+check('a job that tidies up is asked to stop', TD.job.finished and TD.job.result == 'tidied', TD.job.failed)
 -- loading a show can end the timers but leave the rest: start afresh
 M.timers = {}
 M.now = M.now + 10

@@ -10,15 +10,6 @@ local asked = false
 D.start('Showfile Starter', function(wait, note, log)
   return build(recipe, wait, note, log, function() return asked end)
 end)
+-- Stop asks: the job has to close the patch and leave Preview first.
 D.job.ask = function() asked = true end
--- Stop has to let the job close the patch and leave Preview, so it's asked to
--- stop rather than dropped.
-if D.askable ~= D.ops then
-  local drop = D.ops.stop
-  D.askable = D.ops
-  D.ops.stop = function(...)
-    if D.job and D.job.co and D.job.ask then D.job.ask() return '' end
-    return drop(...)
-  end
-end
 return 'started'
