@@ -2,9 +2,11 @@
 """The Showfile Starter's assumptions, then a whole build, over our own link."""
 import json
 import os
+import re
 import shutil
 import time
 
+import win
 from rigctl import lua, out, shot
 from td import connect
 
@@ -72,7 +74,9 @@ q("question", MODAL)
 shot("after-patch")
 
 print("== 4. a preset made in Preview")
-OUT = "return {GetDMXValue(201, 1), GetDMXValue(202, 1)}"
+OUT = """local ix = GetRTChannels(ObjectList('Fixture 1')[1], false) local c = ix and ix[1] and GetRTChannel(ix[1])
+local r = {} for k, v in pairs(c or {}) do if type(v) ~= 'table' and type(v) ~= 'userdata' then r[tostring(k)] = v end end return r"""
+q("GetRTChannels", "local a = GetRTChannels(ObjectList('Fixture 1')[1], false) return {type(a), a and #a, a and a[1]}")
 q("output before", OUT)
 VAL = "local u = GetUIChannelIndex(ObjectList('Fixture 1')[1]:Get('SubfixtureIndex') or 0, GetAttributeIndex('Dimmer')) return {ui = u, value = u and GetRTChannel and tostring(GetRTChannel(GetUIChannel(u).rt_channel or 0)) or 'n/a'}"
 for c in ("Preview On", "Fixture 1 At 50",
@@ -161,28 +165,47 @@ for _, pp in ipairs(p.PresetPools:Children()) do local l = {} for _, o in ipairs
 return t""")
 q("show", SHOW)
 print("== pictures")
-q("windows", """
-local sc = GetScreenContent(CurrentScreenConfig(), 1)
-local r = {sc and sc:GetClass(), sc and #sc:Children()}
-if not sc then return r end
-for i, w in ipairs{{'WindowGroupPool', 0, 0, 9, 2}, {'WindowPresetPool', 0, 2, 9, 3}, {'WindowLayoutView', 9, 0, 8, 5}} do
-  local ok, h = pcall(sc.Append, sc, w[1])
-  r[#r + 1] = {w[1], ok, tostring(h)}
-  if ok and h then for k, v in pairs{X = w[2], Y = w[3], W = w[4], H = w[5]} do r[#r + 1] = {k, pcall(h.Set, h, k, v)} end end
-end
-return r""", 3)
-shot("build-windows")
-q("question", MODAL)
-q("start a phaser", """
+
+
+def words():
+    return win.ocr(win.grab())
+
+
+def press_word(rx, label):
+    at = [(t, x, y) for t, x, y in words() if re.search(rx, t.strip(), re.I)]
+    print(label, "->", at[:3])
+    if at:
+        win.click(at[0][1], at[0][2])
+        time.sleep(1.5)
+    return bool(at)
+
+
+for x, y, rx, name in ((300, 250, "^Groups?$", "groups"), (300, 550, "^Layouts?( ?View)?$", "layout")):
+    win.click(x, y)
+    time.sleep(2)
+    shot("build-add-" + name)
+    press_word(rx, "add " + name)
+    shot("build-window-" + name)
+# The view buttons at the right edge of the screen.
+for rx in ("^Fixture$", "^Preset$", "^3D$"):
+    at = [(t, x, y) for t, x, y in words() if x > 1820 and re.search(rx, t.strip())]
+    print("view", rx, "->", at)
+    if at:
+        win.click(at[0][1], at[0][2])
+        time.sleep(2.5)
+        shot("build-view-" + rx.strip("^$"))
+        if rx == "^Fixture$":
+            q("start a phaser", """
 for _, pp in ipairs(DataPool().PresetPools:Children()) do for _, o in ipairs(pp:Children()) do local n = o.name:lower()
-  if n:find('sine') or n:find('chase') or n:find('circle') or n:find('wave') then
+  if n:find('dim wave') then
     return {o:ToAddr(), o.name, (Cmd('Fixture 101 + 102')), (Cmd('At 50')), (Cmd('At ' .. o:ToAddr()))} end end end return 'no phaser preset found'""", 1.5)
-shot("build-phaser-1")
-time.sleep(0.7)
-shot("build-phaser-2")
-q("ClearAll", "return Cmd('ClearAll')")
+            for n in range(4):
+                print("  output of 101:", td.js(OUT.replace("Fixture 1'", "Fixture 101'")))
+                shot(f"build-phaser-{n + 1}")
+                time.sleep(0.3)
+            q("ClearAll", "return Cmd('ClearAll')")
 q("patch window", "return CmdIndirect('Menu \"Patch\"')", 4)
 shot("build-patch")
+q("question", MODAL)
 q("Escape", "Keyboard(1, 'press', 'Escape') Keyboard(1, 'release', 'Escape') return CmdObj().Destination:ToAddr()", 2)
 shot("build-after")
-q("save", "return CmdIndirect('SaveShow')", 3)

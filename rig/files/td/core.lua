@@ -382,17 +382,25 @@ function ops.tap(_, b)
   if not kind then error('Not a pool object: ' .. b, 0) end
   local line = tostring(field(CmdObj(), 'cmdtext') or '')
   if not line:find('%S') then CmdIndirect(idle) return '' end
-  if not words[kind] then CmdIndirect(line .. ' ' .. kind .. ' ' .. n) return 'line' end
-  key(words[kind])
-  for c in n:gmatch('.') do key(c == '.' and 'DOT' or 'NUM' .. c) end
+  if words[kind] then
+    key(words[kind])
+    for c in n:gmatch('.') do key(c == '.' and 'DOT' or 'NUM' .. c) end
+  else
+    -- No key for it (MAtricks): typed instead. Running the whole line as a
+    -- command would leave what was waiting still waiting.
+    for c in (kind .. ' ' .. n):gmatch('.') do Keyboard(1, 'char', c) end
+    local now = tostring(field(CmdObj(), 'cmdtext') or '')
+    if not now:find(kind .. ' ' .. n, 1, true) then error('The console did not take \'' .. kind .. ' ' .. n .. '\' on its command line.', 0) end
+  end
   key('PLEASE')
   return ''
 end
 
 -- The MA key is the only one that has to stay down for others to mean
--- something else. A Quickey pressed directly can't stay down, and onPC takes
--- no notice of a Shift sent to it, but a Quickey on an executor stays down for
--- as long as the executor does. So TitanDeck has a page of its own for it.
+-- something else. A Quickey pressed directly can't stay down, and a Shift sent
+-- to onPC has worked on one try and not on another (it may depend on its
+-- keyboard shortcuts being on), but a Quickey on an executor stays down for as
+-- long as the executor does. So TitanDeck has a page of its own for it.
 local function maDown() return try(function() return Root().MASTATE end) == true end
 local function maExecutor()
   local q, n = own('Quickey', MARK .. ' MA', 'TitanDeck MA')

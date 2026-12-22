@@ -50,7 +50,7 @@ end
 function RIGBAD() coroutine.yield(0.2) RIGL('about to fail') error('deliberate') end
 return 'ok'""" % LOG))
 passed = None
-for way in (1, 2, 3):
+for way in (1,):
     print(f"\n== way {way}:", {1: "a Timer of its own", 2: "a Lua command from CmdIndirect", 3: "a temporary plugin"}[way])
     grab()
     print("start ->", td.run(f"RIGWAY = {way} local T = RIGT T.n, T.max, T.t0 = 0, 0, T.last RIGGO('RIGJOB({way})') return RIGIMP or ''"))
@@ -77,6 +77,24 @@ for way in (1, 2, 3):
         passed = way
         open("C:/rig/state/way.txt", "w").write(str(way))
 print("\nfirst that passed:", passed)
+td.send("cmd", "ClearAll")
+print("== a job through the stand-in: finishing, failing, stopped, asked to stop")
+td.run("RIGWAY = 1")
+JOB = "local D = ... local asked D.start('rig', function(wait, note, log) %s end) %s return 'started'"
+STATE = "local j = D.job return {running = j.co ~= nil, done = j.done, finished = tostring(j.finished), failed = tostring(j.failed), result = tostring(j.result), log = j.log}"
+LOOP = "for i = 1, 40 do wait(0.1) note(i, 40, 'step') Cmd('Fixture 1') if asked then log('tidied up') return 'Stopped as asked.' end end return 'all done'"
+for label, body, ask, stop in (("finishes", "wait(0.2) log(Cmd('Fixture 1 Thru 3')) wait(0.2) return 'selected ' .. SelectionCount()", "", False),
+                               ("fails", "wait(0.2) error('on purpose')", "", False),
+                               ("stop without ask", LOOP, "", True),
+                               ("stop with ask", LOOP, "D.job.ask = function() asked = true end", True)):
+    print(label, "->", td.run(JOB % (body, ask)))
+    time.sleep(1)
+    print("   ", json.dumps(td.js(STATE)))
+    if stop:
+        print("    stop ->", td.send("stop"))
+        time.sleep(0.6)
+        print("   ", json.dumps(td.js(STATE)))
+    print("    hi ->", td.send("hi"), "question:", td.js("local m = GetTopModal() return m and m.name or 'none'"))
 td.send("cmd", "ClearAll")
 print("== the left Shift with keyboard shortcuts off and on")
 for v in ("No", "Yes"):

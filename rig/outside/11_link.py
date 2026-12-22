@@ -1,4 +1,4 @@
-# timeout 240
+# timeout 260
 """Our own console code, checked in the order the app uses it. Raw answers."""
 import json
 import time
@@ -65,27 +65,60 @@ js("STORE", LINE, 0.4)
 td.send("key", "ESC")
 time.sleep(0.3)
 
-print("== 4. key STORE, tap Group 1")
-say("cmd ->", td.send("cmd", "ClearAll")), say("cmd ->", td.send("cmd", "Fixture 1 Thru 3"))
+PRESS = """
+local hit
+local function walk(h, d) if d > 9 then return end for _, c in ipairs(h:UIChildren() or {}) do if c:GetClass() == 'Button' and c.Text == '%s' then hit = c end walk(c, d + 1) end end
+local m = GetTopModal() if not m then return 'no question' end walk(m, 0)
+if not hit then return 'no such button' end
+local r, d = hit:Get('AbsRect'), m:GetDisplayIndex() local x, y = math.floor(r.x + r.w / 2), math.floor(r.y + r.h / 2)
+Mouse(d, 'move', x, y) Mouse(d, 'press', 'Left') Mouse(d, 'release', 'Left') return {x, y}"""
+TITLE = "local m = GetTopModal() if not m then return 'none' end local t = {} local function walk(h, d) if d > 9 then return end for _, c in ipairs(h:UIChildren() or {}) do local ok, x = pcall(function() return c.Text end) if ok and x and x ~= '' then t[#t + 1] = tostring(x) end walk(c, d + 1) end end walk(m, 0) return t"
 G = "local g = ObjectList('Group %d')[1] return g and {g.name, #(g.SELECTIONDATA or {})} or 'none'"
-js("Group 1 before", G % 1)
-for n in (1, 61):
+
+
+def store_on(label, n, tap):
+    """STORE, then the tap; is a question open, does the link answer meanwhile, and after Cancel?"""
+    print("--", label)
+    td.send("cmd", "ClearAll"), td.send("cmd", "Fixture 1 Thru 3")
+    time.sleep(0.3)
     say("key STORE ->", td.send("key", "STORE"))
-    js("line", LINE, 0.3)
-    say(f"tap Group {n} ->", td.send("tap", f"Group {n}|Group {n}"))
-    js("line", LINE, 0.6)
-    js("question", MODAL)
-    shot(f"link-tap-group{n}")
-    js(f"Group {n}", G % n)
-    td.send("key", "ESC")
-    time.sleep(0.4)
-    js("question after ESC", MODAL)
-say("clear ->", td.send("cmd", "ClearAll"))
+    time.sleep(0.2)
+    say("tap ->", tap(n))
+    time.sleep(0.6)
+    say("question (asked beside the link) ->", lua(TITLE))
+    say("hi while it's open ->", td.send("hi", timeout=3))
+    shot("link-" + label.split()[0] + f"-group{n}")
+    if lua(MODAL) != "none":
+        say("Cancel ->", lua(PRESS % "Cancel"))
+        time.sleep(0.8)
+        say("question ->", lua(MODAL))
+        say("hi after Cancel ->", td.send("hi", timeout=5))
+    say(f"Group {n} ->", lua(G % n))
+    say("line ->", lua(LINE))
+    if td.send("hi", timeout=2):
+        td.send("key", "ESC")
+    time.sleep(0.3)
+
+
+print("== 4. key STORE, then a tap on a group")
+say("Group 1 before ->", lua(G % 1))
+store_on("shipped tap, a new group", 61, lambda n: td.send("tap", f"Group {n}|Group {n}"))
+store_on("shipped tap, a group that exists", 1, lambda n: td.send("tap", f"Group {n}|Group {n}", timeout=4))
+td = connect()
+OWN = "local D = ... Timer(function() D.ops.tap({}, 'Group %d|Group %d') end, 0, 1) return 'later'"
+store_on("own-timer tap, a group that exists", 1, lambda n: td.run(OWN % (n, n)))
+store_on("own-timer tap, a new group", 62, lambda n: td.run(OWN % (n, n)))
+LAST = """local D = ... D.ops.key({}, 'GROUP') D.ops.key({}, 'NUM%d')
+local q for n = 9001, 9020 do local o = ObjectList('Quickey ' .. n)[1] if o and o.name == 'TitanDeck key' then q = n o:Set('Code', 'PLEASE') end end
+CmdIndirect('Press Quickey ' .. q) return q"""
+store_on("indirect PLEASE, a group that exists", 1, lambda n: td.run(LAST % n))
+td = connect()
+td.send("cmd", "ClearAll")
 say("tap with nothing waiting ->", td.send("tap", "Group 61|Group 61"))
 js("line", LINE, 0.3)
 
 print("== 5. flash, fader, bank, turn")
-ACT = "local s = ObjectList('Sequence 31')[1] return {active = s:HasActivePlayback(), fader = s:GetFader{token = 'FaderMaster'}, out = GetDMXValue(1, 2)}"
+ACT = "local s = ObjectList('Sequence 31')[1] return {active = s:HasActivePlayback(), fader = s:GetFader{token = 'FaderMaster'}, }"
 js("before", ACT)
 say("press ->", td.send("press", "1.205"))
 js("held", ACT, 0.4), js("1 s later", ACT, 1)
