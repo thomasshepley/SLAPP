@@ -65,7 +65,7 @@ for _, p in ipairs(DataPool().Pages:Children()) do
   end
   r.pages[#r.pages + 1] = { tostring(p.no) .. ' ' .. tostring(p.name), l }
 end
-for _, g in ipairs(DataPool().Groups:Children()) do if #r.groups < 140 then r.groups[#r.groups + 1] = tostring(g.no) .. ' ' .. g.name end end
+for _, g in ipairs(DataPool().Groups:Children()) do local n = g.name if not (n:find(" Odd") or n:find(" Even") or n:find(" Left") or n:find(" Right") or n:find(" of 3")) then r.groups[#r.groups + 1] = tostring(g.no) .. ' ' .. n .. ' (' .. tostring(#(g.SelectionData or {})) .. ')' end end
 return r"""
 SET = """
 local function kids(h) local ok, t = pcall(function() return h:Children() end) return ok and t or {} end
@@ -81,24 +81,6 @@ def look(label):
         r = "HUNG"
     print(f"## {label}\n{json.dumps(r, indent=1)}\n", flush=True)
 
-
-print("===== 1. TV & Film as it comes: 17 universes, no lights. Sockets A and B start on 30 and 31.")
-td = fresh()
-print("sACN lines before ->", lua(LINES))
-print("sockets set to ->", lua(SET % (30, 31)))
-build(td, "tv-bare-live.lua")
-look("after the bare build")
-shot("tv-bare-end")
-
-print("===== 2. after loading the base show again: do the sockets and lines stay?")
-td = fresh()
-look("the base show again")
-print("sockets put back ->", lua(SET % (1, 2)))
-
-print("===== 3. the film set on the TV & Film universes")
-build(td, "tv-film-live.lua")
-look("after the film set")
-shot("tv-film-end")
 
 print("===== 4. sixteen kinds of dimmer: masters on two pages")
 td = fresh()
