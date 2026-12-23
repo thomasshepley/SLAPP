@@ -53,9 +53,20 @@ enum StarterLua {
     /// "12 Spots, 8 Wash on universes 1, 2 and 5."
     static func summary(_ recipe: ShowRecipe) -> String {
         let lights = recipe.rows.map { "\($0.count) \($0.title)" }.joined(separator: ", ")
-        let numbers = RigPlan(recipe).universes.filter { $0.fixtures > 0 }.map { String($0.number) }
+        let plan = RigPlan(recipe)
+        let numbers = plan.universes.filter { $0.fixtures > 0 }.map { String($0.number) }
         let place = numbers.isEmpty ? "" : " on universe\(numbers.count > 1 ? "s" : "") \(numbers.joined(separator: ", "))"
+        if lights.isEmpty, plan.isOnlyUniverses {
+            let count = sent(plan).count
+            return "No fixtures yet: \(count) universe\(count == 1 ? "" : "s") set up."
+        }
         return (lights.isEmpty ? "No fixtures" : lights) + place + "."
+    }
+
+    /// The universes the console is told about: the ones with lights on, and
+    /// every universe of a band, lights or not.
+    static func sent(_ plan: RigPlan) -> [RigPlan.UniverseUse] {
+        plan.universes.filter { $0.fixtures > 0 || $0.band != nil }
     }
 
     // MARK: The recipe as starter.lua reads it
@@ -85,7 +96,7 @@ enum StarterLua {
                          "file": type.file.isEmpty ? nil : .text(type.file)])
             }),
             "rows": .list(rows),
-            "universes": .list(plan.universes.filter { $0.fixtures > 0 }.map { universe($0.settings) }),
+            "universes": .list(sent(plan).map { universe($0.settings, band: $0.band) }),
             "build": build(parts),
             "output": .fields(["live": .bool(recipe.sendsDMX)]),
         ])
@@ -96,10 +107,12 @@ enum StarterLua {
                  "x": .number(unit.x), "y": .number(unit.y), "z": .number(unit.z)])
     }
 
-    private static func universe(_ universe: RigUniverse) -> LuaValue {
+    private static func universe(_ universe: RigUniverse, band: RigBand?) -> LuaValue {
         .fields(["n": .whole(universe.number), "name": .text(MAName.clean(universe.name)), "link": .text(universe.link.rawValue),
-                 "out": .text(universe.output.rawValue), "to": .whole(universe.goesOutAs),
-                 "box": universe.box.isEmpty ? nil : .text(MAName.clean(universe.box))])
+                 "out": .text(universe.network.rawValue), "to": .whole(universe.goesOutAs),
+                 "box": universe.box.isEmpty ? nil : .text(MAName.clean(universe.box)),
+                 "socket": universe.onSocket ? .bool(true) : nil,
+                 "band": band.map { .text($0.title) }])
     }
 
     private static func build(_ parts: StarterParts) -> LuaValue {
@@ -121,6 +134,7 @@ enum StarterLua {
             "macros": .bool(parts.macros),
             "layout": .bool(parts.layouts),
             "pages": .bool(parts.page),
+            "masters": .bool(parts.page && parts.masters),
             "output": .bool(parts.output),
         ])
     }

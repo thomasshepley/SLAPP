@@ -495,6 +495,11 @@ Use onPC, or a console away from a show, with a spare show loaded.
 - [ ] Showfile Starter, on a copy of your template: a small rig first. Read the log at the end and note every
       line that says Problem.
 - [ ] The same rig as a plugin from a USB stick.
+- [ ] Showfile Starter, TV & Film with no fixtures: Build, then look in Menu, Output Configuration and Menu, DMX
+      Protocols. Note which universe each DMX socket ended up on, and that there are three sACN lines (1-6, 7-10,
+      11-17), switched off.
+- [ ] The same with a few lights in each band: the executor page should have a fader for All, each kind of light,
+      Wired and Wireless. Does each fader pull its group down, and does its key select the group?
 
 ## 7. Soak log
 

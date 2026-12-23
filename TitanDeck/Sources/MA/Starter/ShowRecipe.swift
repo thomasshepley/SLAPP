@@ -13,6 +13,10 @@ struct ShowRecipe: Codable, Equatable, Identifiable {
     var prefix = ""
     var rows: [RigRow] = []
     var universes: [RigUniverse] = []
+    /// Runs of universes that reach the lights the same way ("Wired sACN",
+    /// universes 7-10). A row that fills a universe carries on inside its
+    /// band and never leaves it. None: any universe of the same kind will do.
+    var bands: [RigBand] = []
     var parts = StarterParts()
     /// Switch the console's sACN and Art-Net output on at the end.
     var sendsDMX = false
@@ -29,6 +33,7 @@ struct ShowRecipe: Codable, Equatable, Identifiable {
         prefix = c.usual(.prefix, "")
         rows = c.usual(.rows, [])
         universes = c.usual(.universes, [])
+        bands = c.usual(.bands, [])
         parts = c.usual(.parts, StarterParts())
         sendsDMX = c.usual(.sendsDMX, false)
         leavesOutMissing = c.usual(.leavesOutMissing, false)
@@ -56,13 +61,43 @@ struct ShowRecipe: Codable, Equatable, Identifiable {
         ensureUniverse(row.universe)
     }
 
+    /// A universe that isn't there yet is set up like its band, or else like
+    /// the one given.
     mutating func ensureUniverse(_ number: Int, like: RigUniverse? = nil) {
         guard !universes.contains(where: { $0.number == number }) else { return }
-        universes.append(RigUniverse(number: number, link: like?.link ?? .copper, output: like?.output ?? .sacn))
+        universes.append(band(of: number)?.universe(number) ?? RigUniverse(number: number, like: like))
         universes.sort { $0.number < $1.number }
     }
 
     func universe(_ number: Int) -> RigUniverse? { universes.first { $0.number == number } }
+
+    // MARK: Bands
+
+    func band(of number: Int) -> RigBand? { bands.first { $0.range.contains(number) } }
+
+    /// Every universe of every band, set up the band's way.
+    mutating func fillBands() {
+        for band in bands { for number in band.range { ensureUniverse(number) } }
+    }
+
+    /// Sets a band's universes the way the band now says, keeping their names.
+    mutating func apply(_ band: RigBand) {
+        for number in band.range {
+            ensureUniverse(number)
+            guard let index = universes.firstIndex(where: { $0.number == number }) else { continue }
+            let old = universes[index]
+            var new = band.universe(number)
+            new.name = old.name
+            if !old.box.isEmpty { new.box = old.box }
+            new.outputNumber = old.network == new.network ? old.outputNumber : nil
+            universes[index] = new
+        }
+    }
+
+    /// The universes a band can't have: before 1, past the last, or in another band.
+    func clash(of band: RigBand) -> RigBand? {
+        bands.first { $0.id != band.id && $0.first <= band.last && band.first <= $0.last }
+    }
 
     /// Makes the universes a plan runs on to, and drops nothing.
     mutating func adopt(_ plan: RigPlan) {
@@ -147,11 +182,14 @@ struct RigUniverse: Codable, Equatable, Identifiable {
     enum Link: String, Codable, CaseIterable, Identifiable {
         case copper, wireless
         var id: Self { self }
-        var title: String { self == .copper ? "Copper" : "Wireless" }
+        /// Saved as "copper": a cable all the way.
+        var title: String { self == .copper ? "Wired" : "Wireless" }
         var symbol: String { self == .copper ? "cable.connector" : "antenna.radiowaves.left.and.right" }
     }
 
-    /// How it leaves the console.
+    /// How it leaves the console over the network. `port` is from before a
+    /// universe could go out of a DMX socket as well: it reads as no network
+    /// and the socket on.
     enum Output: String, Codable, CaseIterable, Identifiable {
         case sacn, artnet, port, none
         var id: Self { self }
@@ -159,11 +197,14 @@ struct RigUniverse: Codable, Equatable, Identifiable {
             switch self {
             case .sacn: "sACN"
             case .artnet: "Art-Net"
-            case .port: "Console's DMX port"
-            case .none: "Leave it"
+            case .port: "Console's DMX socket"
+            case .none: "None"
             }
         }
         var isNetwork: Bool { self == .sacn || self == .artnet }
+
+        /// The ones to choose from.
+        static let networks: [Output] = [.sacn, .artnet, .none]
     }
 
     var number = 1
@@ -174,14 +215,22 @@ struct RigUniverse: Codable, Equatable, Identifiable {
     var outputNumber: Int?
     /// What it runs into: the transmitter for wireless, the node for copper.
     var box = ""
+    /// It also comes out of one of the console's own DMX sockets.
+    var socket = false
 
     var id: Int { number }
 
-    init(number: Int = 1, name: String = "", link: Link = .copper, output: Output = .sacn) {
+    init(number: Int = 1, name: String = "", link: Link = .copper, output: Output = .sacn, socket: Bool = false) {
         self.number = number
         self.name = name
         self.link = link
         self.output = output
+        self.socket = socket
+    }
+
+    /// A new one that reaches the lights the way another does.
+    init(number: Int, like: RigUniverse?) {
+        self.init(number: number, link: like?.link ?? .copper, output: like?.network ?? .sacn, socket: like?.onSocket ?? false)
     }
 
     init(from decoder: Decoder) throws {
@@ -192,7 +241,29 @@ struct RigUniverse: Codable, Equatable, Identifiable {
         output = c.usual(.output, .sacn)
         outputNumber = c.maybe(.outputNumber)
         box = c.usual(.box, "")
+        socket = c.usual(.socket, false)
     }
+
+    /// sACN, Art-Net or none.
+    var network: Output {
+        get { output.isNetwork ? output : .none }
+        set {
+            if output == .port { socket = true }
+            output = newValue.isNetwork ? newValue : .none
+        }
+    }
+
+    /// Out of one of the console's own DMX sockets, whatever else.
+    var onSocket: Bool {
+        get { socket || output == .port }
+        set {
+            if output == .port { output = .none }
+            socket = newValue
+        }
+    }
+
+    /// Nothing on the console is set for it.
+    var isLeftAlone: Bool { !output.isNetwork && !onSocket }
 
     /// sACN counts from 1; Art-Net counts from 0, so universe 1 is 0 on it.
     var usualOutputNumber: Int { output == .artnet ? number - 1 : number }
@@ -200,14 +271,82 @@ struct RigUniverse: Codable, Equatable, Identifiable {
 
     /// "sACN 5", "Art-Net 4 (0:0:4)".
     var outputTitle: String {
-        switch output {
+        let network: String? = switch output {
         case .sacn: "sACN \(goesOutAs)"
         case .artnet: "Art-Net \(goesOutAs) (\(goesOutAs / 256):\(goesOutAs / 16 % 16):\(goesOutAs % 16))"
-        case .port, .none: output.title
+        case .port, .none: nil
         }
+        let ways = (onSocket ? ["DMX socket"] : []) + (network.map { [$0] } ?? [])
+        return ways.isEmpty ? "Not set up" : ways.joined(separator: " + ")
     }
 
     static func range(of output: Output) -> ClosedRange<Int> { output == .artnet ? 0 ... 32767 : 1 ... 63999 }
+}
+
+/// A run of universes that reach the lights the same way.
+struct RigBand: Codable, Equatable, Identifiable {
+    var id = UUID()
+    /// "Wired sACN": its universes and its group are called this.
+    var name = ""
+    var first = 1
+    var last = 1
+    var link = RigUniverse.Link.copper
+    /// sACN, Art-Net or none.
+    var output = RigUniverse.Output.sacn
+    /// Also out of the console's own DMX sockets.
+    var socket = false
+    /// What its universes run into: "CRMX transmitter".
+    var box = ""
+
+    init(name: String = "", first: Int = 1, last: Int = 1, link: RigUniverse.Link = .copper,
+         output: RigUniverse.Output = .sacn, socket: Bool = false, box: String = "") {
+        self.name = name
+        self.first = first
+        self.last = last
+        self.link = link
+        self.output = output
+        self.socket = socket
+        self.box = box
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.usual(.id, UUID())
+        name = c.usual(.name, "")
+        first = c.usual(.first, 1)
+        last = c.usual(.last, 1)
+        link = c.usual(.link, .copper)
+        output = c.usual(.output, .sacn)
+        socket = c.usual(.socket, false)
+        box = c.usual(.box, "")
+    }
+
+    var range: ClosedRange<Int> { first ... max(first, last) }
+    var count: Int { range.count }
+    /// "1-6", "7".
+    var span: String { range.count > 1 ? "\(range.lowerBound)-\(range.upperBound)" : "\(range.lowerBound)" }
+    var title: String { MAName.clean(name).isEmpty ? "Universes \(span)" : MAName.clean(name) }
+
+    /// "Wired · DMX socket + sACN".
+    var detail: String {
+        let ways = (socket ? ["DMX socket"] : []) + (output.isNetwork ? [output.title] : [])
+        return ([link.title, ways.isEmpty ? "Not set up" : ways.joined(separator: " + ")] + (box.isEmpty ? [] : [box])).joined(separator: " · ")
+    }
+
+    /// One of its universes, set up its way.
+    func universe(_ number: Int) -> RigUniverse {
+        var universe = RigUniverse(number: number, link: link, output: output.isNetwork ? output : .none, socket: socket)
+        universe.box = box
+        return universe
+    }
+
+    /// TV and film: six universes on the console's own DMX sockets and on
+    /// sACN, four more on sACN to nodes, and seven on sACN to CRMX transmitters.
+    static var tvAndFilm: [RigBand] {
+        [RigBand(name: "Wired DMX + sACN", first: 1, last: 6, socket: true),
+         RigBand(name: "Wired sACN", first: 7, last: 10),
+         RigBand(name: "Wireless CRMX", first: 11, last: 17, link: .wireless, box: "CRMX transmitter")]
+    }
 }
 
 /// What to build. Everything's on to start with except sending DMX.
@@ -231,6 +370,8 @@ struct StarterParts: Codable, Equatable {
     var macros = true
     var layouts = true
     var page = true
+    /// A fader for each main group on the executor page.
+    var masters = true
     var output = true
 
     init() {}
@@ -256,6 +397,7 @@ struct StarterParts: Codable, Equatable {
         macros = c.usual(.macros, true)
         layouts = c.usual(.layouts, true)
         page = c.usual(.page, true)
+        masters = c.usual(.masters, true)
         output = c.usual(.output, true)
     }
 
@@ -272,6 +414,7 @@ struct StarterParts: Codable, Equatable {
         if sequences && groupsByKind && !dimmerPresets && !effects { out.append("Sequences need the dimmer presets or the effects to play.") }
         if macros && !(anyGroups && anyPresets) { out.append("Macros need the groups and presets they use.") }
         if page && !(groupsByKind || sequences) { out.append("The executor page needs groups or sequences to put on it.") }
+        if page && masters && !anyGroups { out.append("Masters need the groups they're for.") }
         return out
     }
 }

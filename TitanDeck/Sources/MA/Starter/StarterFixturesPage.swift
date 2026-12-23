@@ -14,7 +14,9 @@ struct StarterFixturesPage: View {
                     ContentUnavailableView {
                         Label("No fixtures yet", systemImage: "lightbulb.2")
                     } description: {
-                        Text("Add a row for each kind of light. They're numbered and addressed for you, and you can change any of it.")
+                        Text(plan.isOnlyUniverses
+                             ? "Add a row for each kind of light. They're numbered and addressed for you, and you can change any of it. With none, Build sets up the universes on their own."
+                             : "Add a row for each kind of light. They're numbered and addressed for you, and you can change any of it.")
                     } actions: {
                         Button("Add Fixtures", systemImage: "plus") { choosing = true }
                             .buttonStyle(.glassProminent)
@@ -64,7 +66,7 @@ struct StarterFixturesPage: View {
 
     private func add(_ fixture: Fixture?) {
         // On the last row's universe: they fill up and run on by themselves.
-        let universe = recipe.rows.last?.universe ?? recipe.universes.first?.number ?? 1
+        let universe = recipe.rows.last?.universe ?? recipe.bands.map(\.first).min() ?? recipe.universes.first?.number ?? 1
         var row = fixture.map { FixtureCatalogue.row($0, count: 8, firstID: recipe.nextID, universe: universe) }
             ?? RigRow(model: "My fixture", mode: "", channels: 16)
         row.firstID = recipe.nextID
@@ -135,6 +137,24 @@ private struct RigRowEditor: View {
                 Text("Fixture IDs \(row.wrappedValue.idRange). Groups, effects and sequences are made for each name, so give two rows the same name to treat them as one.")
             }
             Section {
+                if !recipe.bands.isEmpty {
+                    Picker("Goes out on", selection: Binding(
+                        get: { recipe.band(of: row.wrappedValue.universe)?.id },
+                        set: { new in
+                            guard let band = recipe.bands.first(where: { $0.id == new }) else { return }
+                            var changed = row.wrappedValue
+                            changed.universe = band.first
+                            changed.address = nil
+                            row.wrappedValue = changed
+                        })) {
+                        ForEach(recipe.bands) { band in
+                            Text("\(band.title) (\(band.span))").tag(Optional(band.id))
+                        }
+                        if recipe.band(of: row.wrappedValue.universe) == nil {
+                            Text("Universe \(row.wrappedValue.universe)").tag(UUID?.none)
+                        }
+                    }
+                }
                 WholeField(title: "Universe", value: row.universe, range: 1 ... RigPlan.universeCount, steps: true)
                 Toggle("Find the next free address", isOn: Binding(
                     get: { row.wrappedValue.address == nil },
@@ -148,7 +168,11 @@ private struct RigRowEditor: View {
             } header: {
                 Text("DMX")
             } footer: {
-                Text("A light is never split over two universes. When one's full, the rest go on the next that reaches the lights the same way, copper or wireless.")
+                if let band = recipe.band(of: row.wrappedValue.universe) {
+                    Text("A light is never split over two universes. When one's full, the rest go on the next one in \(band.title), and never outside it.")
+                } else {
+                    Text("A light is never split over two universes. When one's full, the rest go on the next that reaches the lights the same way, wired or wireless.")
+                }
             }
             Section {
                 NumberField(title: "Width of the line", value: row.width, unit: "m", places: 1)

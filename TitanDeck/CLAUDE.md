@@ -42,6 +42,17 @@ briefly when they come up, and keep it conversational.
   (`D.start`, in a Timer of its own: a command after a pause in a coroutine we made
   ourselves crashes onPC, and the mock refuses one), which carries on if the iPad sleeps and tidies up when asked to stop. It saves under a new name before
   adding anything and only uses free pool numbers. `starter-test.lua` tests it on the mock.
+  **Bands** (`RigBand`, `ShowRecipe.bands`) are runs of universes that reach the lights the same way. The TV & Film
+  default is three: 1-6 wired on the console's DMX sockets and sACN, 7-10 wired on sACN, 11-17 wireless on sACN.
+  A band's universes are all sent to the console, lights on them or not, and a row that fills a universe carries
+  on inside its band and never leaves it. A recipe with no fixtures but universes to set up is a real build
+  (`RigPlan.isOnlyUniverses`): the console then only does DMX output. A universe has a network output
+  (`RigUniverse.network`) and can also be on a console DMX socket (`onSocket`); the saved `Output.port` case is
+  from before and reads as "socket only", so keep it. Sockets live under
+  `Root().DeviceConfigurations.OutputStations` (`XLRA`..`XLRH` on the station the network calls Local). A real
+  socket always carries some universe, so the Starter only takes one whose universe has no lights on it and isn't
+  wanted, and says which universes got none. Masters go on the executor page for the main groups only: All, each
+  kind of light, Wired and Wireless (`build.masters`), carrying on to a second page past executor 215.
   Types come from the console's libraries (Astera, ARRI and Robe only from the grandMA2 one, where a fixture's modes can
   be spread over files like `titan tube`, `titan tube ` and `titan tube 5`), so it tries each until one has the mode.
 - **A press can open a question** (Store onto something: Overwrite, Merge?), and `Cmd` doesn't return until it's

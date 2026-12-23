@@ -95,7 +95,7 @@ local function members(n) local g = group(n) if not g then return 'none' end loc
 check('groups: all, by kind', #group('All 2').SelectionData == 24 and members('Panels') == '301 302 303 304', members('Panels'))
 check('groups: odd and even', members('Panels Odd') == '301 303' and members('Panels Even') == '302 304')
 check('groups: halves and thirds', members('Panels Left') == '301 302' and members('Panels Right') == '303 304' and members('Panels 1 of 3') == '301 304')
-check('groups: copper and wireless', members('Wireless') == '301 302 303 304' and #group('Copper').SelectionData == 20)
+check('groups: wired and wireless', members('Wireless') == '301 302 303 304' and #group('Wired').SelectionData == 20 and group('Copper') == nil)
 check('groups: per universe', members('Uni 5 Wireless') == '301 302 303 304' and #group('Uni 1').SelectionData == 12)
 check('groups start clear of the template\'s', group('All 2').no == 21, group('All 2').no)
 check('the template\'s groups are untouched', group('Old Spots').no == 14 and group('All').no == 1 and groupsBefore == 2)
@@ -145,7 +145,7 @@ local sacn = protocols.sACN.sACNDataCollect:Children()
 check('sACN in one line for universes that run on', #sacn == 1 and sacn[1].Amount == '2' and sacn[1].Enabled == 'No' and protocols.sACN.Out == 'No')
 check('Art-Net to its own number', protocols.ArtNet.ArtNetDataCollect:Children()[1]['Art-NetAbsolute'] == '4')
 check('says nothing is being sent', said('Note', 'nothing is being sent yet'))
-check('wireless universe named', ShowData().LivePatch.DmxUniverses:Children()[5].Name == 'Floor Wireless' and ShowData().LivePatch.DmxUniverses:Children()[2].name == 'Universe 2')
+check('wireless universe named', ShowData().LivePatch.DmxUniverses:Children()[5].Name == 'Floor Wireless' and ShowData().LivePatch.DmxUniverses:Children()[2].name == 'DmxUniverse 2')
 check('the console is given time', slices > 60, slices)
 local last = 0
 for _, n in ipairs(notes) do if n[1] then assert(n[1] >= last - 0.001, 'progress goes backwards at ' .. tostring(n[3])) last = n[1] end end
@@ -283,6 +283,109 @@ X.reset({ fixtures = { { id = 101, at = '1.001', type = 2 }, { id = 102, at = '1
 ok, v = go(recipe({ build = { groups = true, presets = { dimmer = true } } }))
 check('works with what the template has patched', ok and members('Spots') == '101 102' and said('Problem', 'patching is switched off'), v .. ' ' .. problems())
 
+------------------------------------------------------------------ TV & Film
+
+-- Universes 1-6 on the console's own sockets and sACN, 7-10 on sACN, and
+-- 11-17 wireless: all 17 are sent, lights on them or not.
+local function tv(o)
+  local unis = {}
+  for n = 1, 17 do
+    unis[n] = { n = n, name = '', link = n >= 11 and 'wireless' or 'copper', out = 'sacn', to = n,
+      band = n <= 6 and 'Wired DMX + sACN' or n <= 10 and 'Wired sACN' or 'Wireless CRMX', socket = n <= 6 or nil, box = n >= 11 and 'CRMX transmitter' or nil }
+  end
+  local r = recipe({ name = 'TV Film', universes = unis, rows = {
+    { type = 3, label = 'Panels', units = units(101, 6, 1, 1, 12, { name = 'Panel' }) },
+    { type = 1, label = 'Spots', units = units(201, 4, 7, 1, 39, { name = 'Spot' }) },
+    { type = 2, label = 'Wash', units = units(301, 4, 8, 1, 25, { name = 'Wash' }) },
+    { type = 3, label = 'Tubes', units = units(401, 8, 11, 1, 12, { name = 'Tube' }) } } })
+  r.build.masters = true
+  for k, x in pairs(o or {}) do r[k] = x end
+  return r
+end
+local function sacnLines() return M.root.DeviceConfigurations.DMXProtocols.sACN.sACNDataCollect:Children() end
+local function socket(letter) return M.root.DeviceConfigurations.OutputStations:Children()[1]:Children()[1]:Children()[1]['XLR' .. letter] end
+local function uniName(n) return ShowData().LivePatch.DmxUniverses:Children()[n].Name or ShowData().LivePatch.DmxUniverses:Children()[n].name end
+
+-- A grandMA3 light: six sockets, on universes 1-6 as it comes.
+X.reset()
+ok, v = go(tv())
+check('tv: finishes', ok and tostring(v):find('All done', 1, true) and select(2, problems()) == 0, tostring(v) .. ' ' .. problems())
+local lines = sacnLines()
+check('tv: one sACN line for each band', #lines == 3 and lines[1].LocalUniverse == '1' and lines[1].Amount == '6' and lines[2].LocalUniverse == '7' and lines[2].Amount == '4'
+  and lines[3].LocalUniverse == '11' and lines[3].Amount == '7' and lines[3].sACNUniverse == '11', #lines)
+check('tv: universes with no lights are set up too', said('Done', 'sACN 11-17 from universe 11-17 (Wireless CRMX)'))
+check('tv: universes named after their band', uniName(1) == 'Wired DMX + sACN' and uniName(6) == 'Wired DMX + sACN' and uniName(7) == 'Wired sACN' and uniName(17) == 'Wireless CRMX' and uniName(18) == 'DmxUniverse 18', uniName(7))
+check('tv: sockets that carry them already are left', socket('A') == '1' and socket('F') == '6' and said('Skipped', 'had universe 1 on A, 2 on B') and not said('Problem', 'socket'))
+check('tv: groups by how they\'re reached', #group('Wired').SelectionData == 14 and #group('Wireless').SelectionData == 8)
+check('tv: a band that isn\'t all of the wired gets its own group', members('Wired DMX + sACN') == '101 102 103 104 105 106' and #group('Wired sACN').SelectionData == 8, members('Wired DMX + sACN'))
+check('tv: a band that is all of the wireless doesn\'t', group('Wireless CRMX') == nil)
+pg = X.named('Pages', 'Starter')
+local function at(e) local x = exec(e) return x and x.Object end
+check('tv: a master for each main group', at(201) == X.named('Sequences', 'Main') and at(202) == group('All 2') and at(203) == group('Panels') and at(204) == group('Spots')
+  and at(205) == group('Wash') and at(206) == group('Tubes') and at(207) == group('Wired') and at(208) == group('Wireless') and at(209) == nil)
+check('tv: masters are faders that select', exec(207).Fader == 'Master' and exec(207).KeyPress == 'SelectFixtures' and exec(201).KeyPress == 'Go+')
+check('tv: says which masters', said('Done', 'a master for All, Panels, Spots, Wash, Tubes, Wired, Wireless'))
+check('tv: no group for a band or a universe on the faders', at(209) == nil and at(210) == nil)
+
+-- Sockets: one whose universe has nothing on it is used, one with lights on
+-- it and an input never. Universe 40 has a light of the template's on it.
+X.reset({ sockets = { 1, 2, 30, 40, 'in', 31 }, fixtures = { { id = 901, at = '40.001', type = 2 } } })
+ok, v = go(tv())
+check('tv: sockets with nothing on them take the next universes', ok and socket('A') == '1' and socket('B') == '2' and socket('C') == '3' and socket('F') == '4', socket('C') .. ' ' .. socket('F'))
+check('tv: a socket with lights on its universe is never taken, nor an input', socket('D') == '40' and socket('E') == '3')
+check('tv: says which universes have no socket', said('Note', 'no DMX socket here for universe 5, 6') and said('Note', 'D (universe 40) carries a universe with lights on'), said('Note', 'no DMX socket'))
+check('tv: says which it set, and what was there', said('Done', 'DMX sockets: universe 3 on C (it had 30, with nothing on it), 4 on F (it had 31'), said('Done', 'DMX sockets'))
+-- The rig's own lights count: universe 7 has Spots on it, and isn't wanted on a socket.
+X.reset({ sockets = { 7, 8, 1 } })
+ok, v = go(tv())
+check('tv: a socket on one of the rig\'s own universes is kept', ok and socket('A') == '7' and socket('B') == '8' and socket('C') == '1' and said('Note', 'no DMX socket here for universe 2, 3, 4, 5, 6'), socket('A') .. socket('B') .. socket('C'))
+X.reset({ stations = false })
+ok, v = go(tv())
+check('tv: a console that hides its sockets', ok and said('Note', 'wouldn\'t show its own DMX sockets') and #sacnLines() == 3, v)
+X.reset({ sockets = { 21, 22, 23, 24, 25, 26 }, stuck = { B = true } })
+ok, v = go(tv())
+check('tv: a socket that won\'t take it is a problem, not a stop', ok and socket('A') == '1' and socket('B') == '22' and said('Problem', 'DMX socket B wouldn\'t take universe 2') and #sacnLines() == 3, v)
+
+-- No lights yet: the universes alone.
+X.reset({ sockets = { 21, 22, 23, 24, 25, 26 } })
+ok, v = go(tv({ rows = {}, types = {} }))
+check('tv: universes with no lights at all', ok and select(2, problems()) == 0 and #sacnLines() == 3 and socket('F') == '6' and uniName(12) == 'Wireless CRMX', tostring(v) .. ' ' .. problems())
+check('tv: says only the universes were done', said('Note', 'only the universes are set up') and #X.pool('Groups') == 2 and X.named('Pages', 'Starter') == nil)
+check('tv: still saved under its own name', X.saves[1] == 'TV Film' and X.saves[#X.saves] == 'TV Film' and X.env == 'Programmer')
+local last1 = 0
+for _, n in ipairs(notes) do check('tv: progress never goes back', n[1] >= last1 and n[1] <= n[2]) last1 = n[1] end
+X.reset()
+ok, v = go(tv({ rows = {}, types = {}, build = { patch = true, groups = true } }))
+check('tv: no lights and no output is nothing to do', not ok and tostring(v):find('nothing to do', 1, true), v)
+
+-- A template's own universe names stay, and a line in one band's way stops only that band.
+X.reset({ universeNames = { [7] = 'Dimmers' } })
+local line = M.root.DeviceConfigurations.DMXProtocols.sACN.sACNDataCollect:Append()
+line:Set('LocalUniverse', '8') line:Set('Amount', '1') line:Set('sACNUniverse', '99') line:Set('Enabled', 'Yes')
+ok, v = go(tv())
+check('tv: a name the template gave is kept', ok and uniName(7) == 'Dimmers' and uniName(8) == 'Wired sACN', uniName(7))
+check('tv: a clash stops one band only', said('Problem', 'universe 8 already goes out as sACN 99') and #sacnLines() == 3 and said('Done', 'sACN 1-6 from universe 1-6') and said('Done', 'sACN 11-17'), problems())
+
+-- Masters: off, and more of them than one page has faders.
+X.reset()
+local r = tv()
+r.build.masters = false
+ok, v = go(r)
+pg = X.named('Pages', 'Starter')
+check('tv: masters switched off', ok and exec(201) ~= nil and exec(202) == nil and exec(101) ~= nil, v)
+X.reset()
+r = tv()
+r.rows = {}
+for i = 1, 16 do r.rows[i] = { type = 3, label = 'Kind ' .. i, units = units(100 * i + 1, 2, i <= 8 and 1 or 11, 1 + (i - 1) % 8 * 24, 12) } end
+ok, v = go(r)
+pg = X.named('Pages', 'Starter')
+local pg2 = X.named('Pages', 'Starter 2')
+check('tv: masters run on to a second page', ok and exec(215) ~= nil and exec(215).Object == group('Kind 13') and pg2 ~= nil, tostring(v) .. ' ' .. problems())
+local second = {}
+for _, x in ipairs(pg2 and pg2:Children() or {}) do second[x.no] = x.Object end
+check('tv: the rest are on it from 201', second[201] == group('Kind 14') and second[204] == group('Wired') and second[205] == group('Wireless') and second[206] == nil)
+check('tv: says both pages', said('Done', 'on pages ' .. pg.no .. ' to ' .. pg2.no))
+
 ------------------------------------------------------------------ the two ways it runs
 
 local function read(n) local h = assert(io.open('../../Resources/MA3/' .. n)) local t = h:read('a') h:close() return t end
@@ -354,13 +457,16 @@ local out = os.getenv('STARTER_OUT')
 if out then
   for file in assert(io.popen('ls ' .. out .. '/*-live.lua')):lines() do
     X.reset()
-    local D, clock = { c = {}, op = function() end, say = function() end, drop = function() end }, 0
+    local D = { c = {}, op = function() end, say = function() end, drop = function() end }
     assert(load(read('core.lua')))(D)
     local h = assert(io.open(file))
     assert(load(h:read('a')))(D)
     h:close()
-    while D.job.co do clock = clock + 0.03 D.beat(clock) X.frame(0.03) end
-    print(file:match('[^/]+$'), D.job.result or 'stopped: ' .. tostring(D.job.failed))
+    -- The job runs in a timer of the console's own, a slice at a time.
+    local turns = 0
+    while D.job.co and turns < 200000 do turns = turns + 1 M.step(0.03) X.frame(0.03) end
+    print(file:match('[^/]+$'), D.job.co and 'NEVER FINISHED' or D.job.result or 'stopped: ' .. tostring(D.job.failed))
+    if os.getenv('SHOW') then print('  ' .. table.concat(D.job.log, '\n  ')) end
   end
 end
 

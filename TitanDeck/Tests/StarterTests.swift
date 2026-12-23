@@ -85,6 +85,136 @@ final class StarterTests: XCTestCase {
         XCTAssertTrue(plan.advice.contains { $0.text.contains("2 transmitters") })
     }
 
+    // MARK: Bands
+
+    private func tvAndFilm(_ rows: [RigRow] = []) -> ShowRecipe {
+        var made = ShowRecipe(name: "TV")
+        made.bands = RigBand.tvAndFilm
+        made.fillBands()
+        rows.forEach { made.add($0) }
+        return made
+    }
+
+    func testTVAndFilmUniverses() {
+        let made = tvAndFilm()
+        XCTAssertEqual(made.universes.map(\.number), Array(1 ... 17))
+        XCTAssertEqual(made.universes.filter(\.onSocket).map(\.number), Array(1 ... 6))
+        XCTAssertEqual(made.universes.filter { $0.link == .wireless }.map(\.number), Array(11 ... 17))
+        XCTAssertTrue(made.universes.allSatisfy { $0.network == .sacn && $0.goesOutAs == $0.number })
+        XCTAssertEqual(made.universe(3)?.outputTitle, "DMX socket + sACN 3")
+        XCTAssertEqual(made.universe(8)?.outputTitle, "sACN 8")
+        XCTAssertEqual(made.universe(12)?.box, "CRMX transmitter")
+        XCTAssertEqual(made.band(of: 6)?.title, "Wired DMX + sACN")
+        XCTAssertEqual(made.band(of: 7)?.title, "Wired sACN")
+        XCTAssertEqual(made.band(of: 17)?.title, "Wireless CRMX")
+        XCTAssertNil(made.band(of: 18))
+        XCTAssertEqual(RigBand.tvAndFilm.map(\.span), ["1-6", "7-10", "11-17"])
+        XCTAssertEqual(RigBand.tvAndFilm[0].detail, "Wired · DMX socket + sACN")
+    }
+
+    func testABandWithNoLightsCanStillBeBuilt() {
+        let plan = RigPlan(tvAndFilm())
+        XCTAssertEqual(plan.problems, [])
+        XCTAssertTrue(plan.isOnlyUniverses)
+        XCTAssertTrue(plan.isReady)
+        XCTAssertEqual(plan.universes.count, 17)
+        XCTAssertFalse(plan.universes.contains(where: \.isNew))
+        var off = tvAndFilm()
+        off.parts.output = false
+        XCTAssertFalse(RigPlan(off).isReady, "nothing to do without the output")
+        XCTAssertFalse(RigPlan(ShowRecipe(name: "Empty")).isReady)
+        // No advice about wireless universes nothing's on.
+        XCTAssertEqual(plan.advice.map(\.text), [])
+    }
+
+    func testRowsStayInsideTheirBand() {
+        // 13 of 39 channels to a universe: 60 want five universes, and the band has four.
+        let plan = RigPlan(tvAndFilm([row("Spots", 39, count: 60, id: 101, universe: 7)]))
+        XCTAssertEqual(Set(plan.rows[0].units.map(\.universe)), [7, 8, 9, 10])
+        XCTAssertEqual(plan.rows[0].units.count, 52)
+        XCTAssertEqual(plan.problems.map(\.text), ["Spots don't all fit in Wired sACN (universes 7-10): 8 of 60 are left over."])
+        XCTAssertFalse(plan.isReady)
+        // Wireless ones carry on in the wireless band, not on to 18.
+        let tubes = RigPlan(tvAndFilm([row("Tubes", 200, count: 5, id: 101, universe: 11)]))
+        XCTAssertEqual(tubes.problems, [])
+        XCTAssertEqual(tubes.rows[0].units.map(\.universe), [11, 11, 12, 12, 13])
+        XCTAssertEqual(tubes.universes.count, 17)
+        // Outside every band, a row never runs on into one.
+        var mixed = tvAndFilm([row("Extra", 200, count: 3, id: 101, universe: 18)])
+        mixed.bands.append(RigBand(name: "Late", first: 19, last: 19))
+        let plan2 = RigPlan(mixed)
+        XCTAssertEqual(plan2.rows[0].units.map(\.universe), [18, 18, 20])
+        XCTAssertEqual(plan2.universes.first { $0.number == 20 }?.settings.onSocket, false)
+        XCTAssertEqual(plan2.universes.first { $0.number == 20 }?.band, nil)
+    }
+
+    func testBandsThatShareAUniverse() {
+        var made = tvAndFilm()
+        made.bands.append(RigBand(name: "Extra", first: 10, last: 11))
+        XCTAssertEqual(RigPlan(made).problems.map(\.text), ["Wired sACN and Extra share universe 10.", "Wireless CRMX and Extra share universe 11."])
+        XCTAssertNotNil(made.clash(of: made.bands[3]))
+        XCTAssertNil(made.clash(of: RigBand(first: 18, last: 20)))
+    }
+
+    func testChangingABandChangesItsUniverses() {
+        var made = tvAndFilm()
+        made.universes[7].name = "Dimmers"
+        made.bands[1].output = .artnet
+        made.bands[1].socket = true
+        made.bands[1].last = 12
+        made.bands[2].first = 13
+        made.apply(made.bands[1])
+        XCTAssertEqual(made.universe(8)?.name, "Dimmers")
+        XCTAssertEqual(made.universe(8)?.outputTitle, "DMX socket + Art-Net 7 (0:0:7)")
+        XCTAssertEqual(made.universe(12)?.link, .copper)
+        XCTAssertEqual(made.universe(13)?.link, .wireless)
+        XCTAssertEqual(RigPlan(made).problems, [])
+        // More sockets than any console has.
+        XCTAssertTrue(RigPlan(made).advice.contains { $0.text.contains("12 universes are set to come out of the console's own DMX sockets") })
+    }
+
+    func testAnOlderShowsPortUniverseIsASocket() throws {
+        let old = try JSONDecoder().decode(ShowRecipe.self, from: Data(#"{"name":"Old","universes":[{"number":1,"output":"port"},{"number":2,"output":"artnet"},{"number":3,"output":"none"}]}"#.utf8))
+        XCTAssertEqual(old.bands, [])
+        XCTAssertEqual(old.universes.map(\.onSocket), [true, false, false])
+        XCTAssertEqual(old.universes.map(\.network), [.none, .artnet, .none])
+        XCTAssertEqual(old.universes.map(\.outputTitle), ["DMX socket", "Art-Net 1 (0:0:1)", "Not set up"])
+        XCTAssertEqual(old.universes.map(\.isLeftAlone), [false, false, true])
+        XCTAssertTrue(old.parts.masters)
+        // Adding a network keeps the socket, and switching the socket off keeps the network.
+        var one = old.universes[0]
+        one.network = .sacn
+        XCTAssertEqual(one.outputTitle, "DMX socket + sACN 1")
+        one.onSocket = false
+        XCTAssertEqual(one.outputTitle, "sACN 1")
+        var two = old.universes[0]
+        two.onSocket = false
+        XCTAssertTrue(two.isLeftAlone)
+        XCTAssertEqual(try JSONDecoder().decode(RigUniverse.self, from: JSONEncoder().encode(one)), one)
+    }
+
+    func testTVAndFilmTable() throws {
+        var made = tvAndFilm([row("Panels", 12, count: 2, id: 101), row("Tubes", 12, count: 2, id: 201, universe: 11)])
+        made.universes[1].name = "Floor"
+        let lua = StarterLua.table(made).lua
+        XCTAssertTrue(lua.contains(#"{n=1,name="",link="copper",out="sacn",to=1,socket=true,band="Wired DMX + sACN"}"#), lua)
+        XCTAssertTrue(lua.contains(#"{n=2,name="Floor",link="copper",out="sacn",to=2,socket=true,band="Wired DMX + sACN"}"#), lua)
+        XCTAssertTrue(lua.contains(#"{n=7,name="",link="copper",out="sacn",to=7,band="Wired sACN"}"#), lua)
+        XCTAssertTrue(lua.contains(#"{n=17,name="",link="wireless",out="sacn",to=17,box="CRMX transmitter",band="Wireless CRMX"}"#), lua)
+        XCTAssertEqual(lua.components(separatedBy: "{n=").count, 18, "all seventeen, lights on them or not")
+        XCTAssertTrue(lua.contains("pages=true,masters=true"), lua)
+        made.parts.masters = false
+        XCTAssertTrue(StarterLua.table(made).lua.contains("pages=true,masters=false"))
+        made.parts.masters = true
+        made.parts.page = false
+        XCTAssertTrue(StarterLua.table(made).lua.contains("pages=false,masters=false"))
+        XCTAssertEqual(StarterLua.summary(tvAndFilm()), "No fixtures yet: 17 universes set up.")
+        // An older show's socket-only universe.
+        var old = recipe([row("A", 10, count: 1, id: 101)], universes: [RigUniverse(number: 1, output: .port)])
+        old.parts = StarterParts()
+        XCTAssertTrue(StarterLua.table(old).lua.contains(#"{n=1,name="",link="copper",out="none",to=1,socket=true}"#), StarterLua.table(old).lua)
+    }
+
     func testAddressesNeverOverlapWhateverTheMix() {
         // A plain repeatable shuffle, so a failure can be run again.
         var seed: UInt64 = 7
@@ -136,6 +266,7 @@ final class StarterTests: XCTestCase {
         let copper = RigPlan(recipe([row("Pars", 8, count: 40, id: 101)]))
         XCTAssertTrue(copper.advice.contains { $0.text.contains("32 at most") })
         XCTAssertTrue(copper.isReady, "advice doesn't stop anything")
+        XCTAssertFalse(copper.advice.contains { $0.text.contains("copper") }, "it's called wired now")
         let wireless = RigPlan(recipe([row("Tubes", 20, count: 40, id: 101)], universes: [RigUniverse(number: 1, link: .wireless, output: .none)]))
         XCTAssertFalse(wireless.advice.contains { $0.text.contains("32 at most") })
         XCTAssertTrue(wireless.advice.contains { $0.text.contains("feed its transmitter") })
@@ -168,12 +299,16 @@ final class StarterTests: XCTestCase {
     func testRecipesSurviveSavingAndOlderFiles() throws {
         var made = recipe([row("A", 10, count: 3, id: 101, address: 5)], universes: [RigUniverse(number: 1, name: "Floor", link: .wireless)])
         made.parts.bitmaps = false
+        made.parts.masters = false
+        made.bands = RigBand.tvAndFilm
+        made.universes[0].socket = true
         XCTAssertEqual(try JSONDecoder().decode(ShowRecipe.self, from: JSONEncoder().encode(made)), made)
         let old = try JSONDecoder().decode(ShowRecipe.self, from: Data(#"{"name":"Old","rows":[{"model":"X","later":1}],"parts":{"patch":false}}"#.utf8))
         XCTAssertEqual(old.name, "Old")
         XCTAssertEqual(old.rows[0].count, 1)
         XCTAssertFalse(old.parts.patch)
         XCTAssertTrue(old.parts.effects)
+        XCTAssertEqual(old.bands, [])
     }
 
     func testConsoleName() {
@@ -247,11 +382,26 @@ final class StarterTests: XCTestCase {
         for example in StarterExample.allCases {
             let made = example.recipe(from: library)
             let plan = RigPlan(made)
-            XCTAssertGreaterThan(made.rows.count, 1, example.title)
+            if example != .tvFilm { XCTAssertGreaterThan(made.rows.count, 1, example.title) }
             XCTAssertTrue(plan.isReady, "\(example.title): \(plan.problems)")
             XCTAssertFalse(plan.universes.contains(where: \.isNew), example.title)
         }
-        XCTAssertTrue(StarterExample.film.recipe(from: library).universes.contains { $0.link == .wireless })
+        // The usual one: the three bands and nothing on them yet.
+        XCTAssertEqual(StarterExample.allCases.first, StarterExample.usual)
+        let usual = StarterExample.usual.recipe(from: library)
+        XCTAssertEqual(usual.name, "TV & Film")
+        XCTAssertEqual(usual.consoleName, "TV Film")
+        XCTAssertEqual(usual.bands.map(\.span), ["1-6", "7-10", "11-17"])
+        XCTAssertEqual(usual.rows, [])
+        XCTAssertEqual(usual.universes.count, 17)
+        XCTAssertTrue(usual.parts.masters)
+        // Film and studio sets use the same universes, with tubes in the wireless band.
+        let film = StarterExample.film.recipe(from: library)
+        XCTAssertEqual(film.bands.map(\.span), ["1-6", "7-10", "11-17"])
+        XCTAssertEqual(film.rows.last?.universe, 11)
+        XCTAssertEqual(RigPlan(film).universes.first { $0.number == 11 }?.settings.link, .wireless)
+        XCTAssertGreaterThan(RigPlan(film).universes.first { $0.number == 11 }?.fixtures ?? 0, 0)
+        XCTAssertEqual(StarterExample.liveMusic.recipe(from: library).bands, [])
     }
 
     // MARK: Lua
@@ -347,6 +497,22 @@ final class StarterTests: XCTestCase {
             try StarterLua.live(made, sources: sources).write(to: out.appendingPathComponent("\(example.rawValue)-live.lua"), atomically: true, encoding: .utf8)
             try PluginExporter(recipe: made, sources: sources).write(to: out.appendingPathComponent(example.rawValue))
         }
+        // More kinds of light than one page has faders, as plain dimmers the
+        // console has itself, on the TV & Film universes.
+        var many = ShowRecipe(name: "Many masters")
+        many.bands = RigBand.tvAndFilm
+        many.fillBands()
+        for index in 0 ..< 16 {
+            var dimmer = RigRow(maker: "Generic", model: "Dimmer", mode: "Mode 0", channels: 1, label: "Kind \(index + 1)")
+            dimmer.count = 2
+            dimmer.firstID = 2001 + index * 10
+            dimmer.universe = index < 8 ? 8 : 12
+            many.add(dimmer)
+        }
+        many.parts.effects = false
+        many.parts.bitmaps = false
+        XCTAssertTrue(RigPlan(many).isReady, "\(RigPlan(many).problems)")
+        try StarterLua.live(many, sources: sources).write(to: out.appendingPathComponent("many-live.lua"), atomically: true, encoding: .utf8)
         var odd = recipe([row("O\"Brien ]] \\ 🎭", 39, count: 2, id: 101)])
         odd.name = "Odd \"names\" ]]"
         try StarterLua.live(odd, sources: sources).write(to: out.appendingPathComponent("odd-live.lua"), atomically: true, encoding: .utf8)
