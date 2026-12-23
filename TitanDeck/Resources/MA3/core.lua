@@ -125,11 +125,13 @@ local function level(h, token)
 end
 
 -- What's open over everything on the console's screen, if it's a question:
--- its words, and its buttons as { text, button }. The calculator an encoder
--- opens and the Add Window dialog aren't: keys carry on past those.
+-- its words, and its buttons as { text, button }. Something to type into (an
+-- encoder's calculator, a name) and the Add Window dialog aren't: keys go to
+-- those, as on the console.
+local typing = { NumericInput = true, TextInput = true }
 local function question()
   local m = try(function() return (GetTopModal()) end)
-  if m == nil or class(m) == 'NumericInput' or field(m, 'name') == 'AddWindowDialog' then return nil end
+  if m == nil or typing[class(m)] or field(m, 'name') == 'AddWindowDialog' then return nil end
   local words, buttons = {}, {}
   local function walk(o, depth)
     for _, c in ipairs(try(function() return o:UIChildren() end) or children(o)) do
@@ -402,7 +404,8 @@ local function run(line)
   if D.stuck or question() then CmdIndirect(line) else Cmd(line) end
 end
 local function busy()
-  return 'The console is asking something: ' .. (question() or 'a question') .. '. Answer it first.'
+  local q = question() or 'a question'
+  return 'The console is asking something: ' .. q .. (q:find('[.?!]$') and '' or '.') .. ' Answer it first.'
 end
 
 -- One of the question's own buttons, pressed for the app: MA's web remote

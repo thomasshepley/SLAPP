@@ -7,6 +7,10 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.48.1 - 2026-12-23 - grandMA3: naming things no longer blocks your keys
+
+- Fixed: with a name box open on the grandMA3 (Label without a name), TitanDeck treated it as a question and refused every key, Esc included. Keys now go to the box, as on the console.
+
 ## 0.48.0 - 2026-12-22 - grandMA3 and grandMA2: a Console tab, and a Showfile Starter
 
 - New Console tab for a grandMA3 or grandMA2: hard keys, encoders, playbacks with faders, cues, pools and the live command line, with the console's own screen beside them. On the iPad it's all there at once, on an open iPhone Duo it's two halves clear of the fold, on a phone it's one panel at a time.

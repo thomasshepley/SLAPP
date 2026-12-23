@@ -47,7 +47,8 @@ briefly when they come up, and keep it conversational.
 - **A press can open a question** (Store onto something: Overwrite, Merge?), and `Cmd` doesn't return until it's
   answered. So keys and taps take turns in a timer of their own (`presser`), never in the tick: the link stays up, new
   keys are refused, releases go through `CmdIndirect`, and the status part's `ask`
-  and `answers` show the question and its buttons in the app (MA's web remote doesn't), which `answer` presses.
+  and `answers` show the question and its buttons in the app (MA's web remote doesn't), which `answer` presses. A box to type into
+  (a name, an encoder's calculator) is no question: keys go to it, Esc closes it.
 - **Presses never arrive late.** `ConsolePress`: anything that has waited over a second is dropped and said so, except
   letting go. A device that goes quiet for 12 s has its held executors and MA key let go by the console.
 - **grandMA2** (`MA/MA2/`, never tried on a console): its web remote's websocket (`ws://host/?ma=1`), with telnet 30000

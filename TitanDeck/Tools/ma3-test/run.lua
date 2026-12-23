@@ -108,7 +108,7 @@ M.step(0.5)
 local said = {}
 for _, m in ipairs(M.outbox) do local id, w, s = m[1]:match('^TD1 (%d+) 1 1 (%w+) (.*)$') if id then said[tonumber(id)] = w .. ' ' .. s end end
 check('the store got there and the console asks', M.modal ~= nil and said[q - 1] == 'ok ', said[q - 1])
-check('a key queued behind the question is refused', (said[q] or ''):find("^no The console is asking something: Store to Group 1 'Auras': Please choose store mode%."), said[q])
+check('a key queued behind the question is refused', (said[q] or ''):find("^no The console is asking something: Store to Group 1 'Auras': Please choose store mode%. Answer it first%.$"), said[q])
 k, v = send('hi')
 check('the link still answers', k == 'ok')
 k, v = send('key', 'CLEAR')
@@ -135,6 +135,8 @@ check('nothing stale fires once it is answered', #M.keys == before, #M.keys - be
 check('and keys work again', send('key', 'CLEAR') == 'ok' and M.keys[#M.keys] == 'CLEAR')
 M.modal = M.obj('NumericInput', { name = 'NumericInput 3' }, { M.obj('TitleButton', { Text = '[Absolute] Edit' }) })
 check('the calculator is no question', send('key', 'NUM1') == 'ok' and M.keys[#M.keys] == 'NUM1')
+M.modal = M.obj('TextInput', { name = 'TextInput 3' }, { M.obj('TitleButton', { Text = 'Label Group 1' }), M.obj('Button', { Text = 'Name' }) })
+check('nor is a name to type', send('key', 'ESC') == 'ok' and M.keys[#M.keys] == 'ESC')
 M.modal = nil
 
 -- the MA key stays down, on a page of TitanDeck's own
