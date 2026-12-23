@@ -123,6 +123,15 @@ final class StarterTests: XCTestCase {
         off.parts.output = false
         XCTAssertFalse(RigPlan(off).isReady, "nothing to do without the output")
         XCTAssertFalse(RigPlan(ShowRecipe(name: "Empty")).isReady)
+        // Universes in no band are only set up when there are lights on them.
+        var loose = ShowRecipe(name: "Loose")
+        loose.universes = [RigUniverse(number: 1), RigUniverse(number: 2, link: .wireless)]
+        XCTAssertFalse(RigPlan(loose).isOnlyUniverses)
+        XCTAssertFalse(RigPlan(loose).isReady)
+        var none = tvAndFilm()
+        none.bands = none.bands.map { var band = $0; band.output = .none; band.socket = false; return band }
+        none.bands.forEach { none.apply($0) }
+        XCTAssertFalse(RigPlan(none).isReady, "bands with nothing to set up")
         // No advice about wireless universes nothing's on.
         XCTAssertEqual(plan.advice.map(\.text), [])
     }

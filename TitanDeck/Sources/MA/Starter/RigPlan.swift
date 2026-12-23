@@ -187,7 +187,8 @@ struct RigPlan: Equatable {
                                isNew: recipe.universe(number) == nil, band: band,
                                channels: taken[number]?.filter { $0 }.count ?? 0, fixtures: lights[number] ?? 0)
         }
-        isOnlyUniverses = recipe.rows.isEmpty && recipe.parts.output && universes.contains { !$0.settings.isLeftAlone }
+        // Only a band's universes are set up with nothing on them.
+        isOnlyUniverses = recipe.rows.isEmpty && recipe.parts.output && universes.contains { $0.band != nil && !$0.settings.isLeftAlone }
         found += Self.bandClashes(recipe)
         var said = Set<String>()
         issues = (found + Self.outputClashes(universes) + Self.advise(recipe, rows: rows, universes: universes))
