@@ -19,3 +19,4 @@
 13_modal
 15_label
 70_outputs
+71_sockets
