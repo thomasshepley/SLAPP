@@ -108,7 +108,7 @@ def brief(d):
     print("  output:", json.dumps(d["output"])[:1200])
     print("  groups:", d["groups"]["count"], json.dumps([x for x in g if x.get("mode") not in (None, "None")]))
     print("  presets:", [(p["name"], p["count"]) for p in d["presets"]])
-    print("  sequences:", d["sequences"]["count"], json.dumps(d["sequences"]["list"][1])[:400])
+    print("  sequences:", d["sequences"]["count"], json.dumps(d["sequences"]["list"][-1:])[:400])
     print("  macros:", d["macros"]["count"], json.dumps(d["macros"]["list"][:5])[:500])
     print("  pages:", json.dumps(d["pages"]["list"])[:1500])
     print("  layouts:", json.dumps([(l["name"], l["count"], l["elements"][:2]) for l in d["layouts"]["list"]])[:700])
