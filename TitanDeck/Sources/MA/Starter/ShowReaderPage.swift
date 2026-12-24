@@ -15,6 +15,9 @@ struct ShowReaderPage: View {
     @State private var progress: ShowReader.Progress?
     @State private var failure: String?
     @State private var reading: Task<Void, Never>?
+    /// The one that was stopped, until it has ended itself on the console.
+    /// Kept outside the screen, so closing it and opening it again waits too.
+    private static var ending: Task<Void, Never>?
 
     private static let sources = ShowReader.Sources.bundled()
 
@@ -127,7 +130,11 @@ struct ShowReaderPage: View {
         guard let sources = Self.sources, reading == nil else { return }
         failure = nil
         progress = nil
+        let earlier = Self.ending
         reading = Task {
+            // The console takes one reading at a time: the one just stopped
+            // has to have ended there before this one is asked for.
+            await earlier?.value
             do {
                 let data = try await ShowReader.read(sources, run: run, progress: { if !Task.isCancelled { progress = $0 } })
                 let found = try ConsoleShow(json: data)
@@ -148,8 +155,10 @@ struct ShowReaderPage: View {
     /// then ends itself on the console, and only itself, so a Showfile
     /// Starter build that's running there is never stopped from here.
     private func halt() {
-        reading?.cancel()
-        reading = nil
+        guard let reading else { return }
+        reading.cancel()
+        Self.ending = reading
+        self.reading = nil
     }
 
     /// Kept ready for the share sheet.

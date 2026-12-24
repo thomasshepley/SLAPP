@@ -48,7 +48,9 @@ enum ShowReader {
     static func state(_ id: String) -> String {
         """
         local D = ...
-        if D.shownFor ~= '\(id)' then return 'failed Another TitanDeck started reading the show. Try again.' end
+        if D.shownFor and D.shownFor ~= '\(id)' then return 'failed Another TitanDeck started reading the show. Try again.' end
+        if not D.shownFor then return 'failed The console has nothing read. Try again.' end
+        D.shownAt = (D.so and D.so.gettime or os.time)()
         local j = D.job
         if j and j.name == 'Show Reader' and j.co then return 'busy ' .. tostring(j.done) .. ' ' .. tostring(j.of) .. ' ' .. tostring(j.text) end
         if D.shownFailed then return 'failed ' .. tostring(D.shownFailed) end
@@ -131,13 +133,29 @@ enum ShowReader {
                      pause: (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
                      now: () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
                      progress: (Progress) -> Void = { _ in }) async throws -> Data {
-        // Refused (something else is running there): nothing of ours to end.
-        _ = try await run(start(sources, id: id))
         do {
+            // A reading that was just stopped takes a moment to end on the
+            // console, which refuses another meanwhile: asked again, briefly.
+            var tries = 0
+            while true {
+                do {
+                    _ = try await run(start(sources, id: id))
+                    break
+                } catch {
+                    tries += 1
+                    guard tries < 4, error.localizedDescription == "\(jobName) is still running." else { throw error }
+                    try await pause(0.4)
+                    try Task.checkCancellation()
+                }
+            }
             let data = try await fetch(id, run: run, pause: pause, now: now, progress: progress)
             _ = try? await run(done(id))
             return data
         } catch {
+            // Also when the start itself failed: its answer may have been
+            // lost with the reading under way. Where the console refused
+            // (something else is running there) this ends nothing, as the
+            // reading never became this one's.
             _ = try? await run(done(id))
             throw error
         }
@@ -292,7 +310,8 @@ struct ConsoleShow: Equatable {
         let fixtures = rows(root["fixtures"])
         var lines: [String] = []
         var kinds = 0
-        for type in pool(root["types"]).rows {
+        let types = pool(root["types"])
+        for type in types.rows {
             let modes = rows(type["modes"])
             guard !modes.isEmpty else { continue }
             kinds += 1
@@ -302,6 +321,7 @@ struct ConsoleShow: Equatable {
                 lines.append("\(number(mode["used"]) ?? 0) x \(title): \(text(mode["name"]) ?? "?")\(channels)")
             }
         }
+        if types.count > types.rows.count { lines.append("and \(count(types.count - types.rows.count, "more fixture type")) that weren't read") }
         for fixture in fixtures {
             let id = number(fixture["id"]).map { "\($0)" } ?? number(fixture["cid"]).map { "CID \($0)" } ?? "-"
             let place = text(fixture["patch"]).map { " at \($0)" } ?? ", not patched"
@@ -455,6 +475,8 @@ struct ConsoleShow: Equatable {
             }
             if amount > list.count { lines.append("  and \(amount - list.count) more") }
         }
+        let unread = all.count - all.rows.count
+        if unread > 0, !lines.isEmpty { lines.append("and \(count(unread, "more page")) that weren't read") }
         return Section(title: "Pages", symbol: "slider.horizontal.3",
                        summary: "\(count(executors, "executor")) on \(count(pages, "page"))", lines: lines)
     }

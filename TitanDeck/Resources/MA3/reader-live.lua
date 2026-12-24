@@ -13,11 +13,19 @@ local id = '@ID@'
 -- The job that was there (a Showfile Starter build, with its log) goes back
 -- when this one ends: its page still wants to show it.
 local was = D.job
-D.shown, D.shownFailed, D.shownFor = nil, nil, id
+local now = D.so and D.so.gettime or os.time
+D.shown, D.shownFailed, D.shownFor, D.shownAt = nil, nil, id, now()
 D.start('Show Reader', function(wait, note)
+  -- The app looks a few times a second while this reads (which sets
+  -- shownAt). If it has stopped looking (asleep, closed, off the network),
+  -- nobody is left to end this, so it ends itself and keeps nothing.
+  local function pause()
+    wait(0)
+    if D.shownFor == id and now() - (D.shownAt or 0) > 8 then D.shownFor = nil error('TitanDeck stopped waiting for it.', 0) end
+  end
   local text
   local ok, why = pcall(function()
-    local found, write = read(function() wait(0) end, note)
+    local found, write = read(pause, note)
     text = write(D.json)
     return found.objects
   end)

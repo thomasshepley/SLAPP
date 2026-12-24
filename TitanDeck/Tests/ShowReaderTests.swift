@@ -19,6 +19,9 @@ final class ShowReaderTests: XCTestCase {
         var failure: String?
         var loseAfter: Int?
         var refuses: String?
+        /// How many times it refuses before it takes the reading on.
+        var refusals = Int.max
+        var starts = 0
         /// Cancels whoever is asking, at the first look: Stop, or the screen closing.
         var cancelsAtFirstLook = false
         var pieces = 0
@@ -31,7 +34,8 @@ final class ShowReaderTests: XCTestCase {
         func run(_ lua: String) async throws -> Data {
             sent.append(lua)
             if lua.contains("D.start(") {
-                if let refuses { throw ShowReader.Failure(refuses) }
+                starts += 1
+                if let refuses, starts <= refusals { throw ShowReader.Failure(refuses) }
                 return Data("started".utf8)
             }
             if lua.contains("return 'ready '") {
@@ -142,7 +146,34 @@ final class ShowReaderTests: XCTestCase {
             _ = try await ShowReader.read(try sources(), id: "abc123", run: console.run, pause: { _ in })
             XCTFail("it should have failed")
         } catch { XCTAssertEqual(error.localizedDescription, "Showfile Starter is still running.") }
-        XCTAssertEqual(console.sent.count, 1)
+        // All that follows is the ending of this reading by name, which is
+        // nothing to a console that never took it on (reader-test.lua).
+        XCTAssertEqual(console.sent.count, 2)
+        XCTAssertEqual(console.sent.last, ShowReader.done("abc123"))
+    }
+
+    /// A reading that was just stopped takes a moment to end on the console:
+    /// the next one asks again rather than failing.
+    @MainActor
+    func testAReadingAsksAgainWhileTheLastOneIsStillEnding() async throws {
+        let console = Console(shown: Data("{}".utf8), busyFor: 0)
+        console.refuses = "Show Reader is still running."
+        console.refusals = 2
+        var waited: [TimeInterval] = []
+        let data = try await ShowReader.read(try sources(), id: "abc123", run: console.run, pause: { waited.append($0) })
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), "{}")
+        XCTAssertEqual(console.starts, 3)
+        XCTAssertEqual(waited, [0.4, 0.4])
+
+        // Another device really is reading: said so, after a few tries.
+        let busy = Console(shown: Data("{}".utf8))
+        busy.refuses = "Show Reader is still running."
+        do {
+            _ = try await ShowReader.read(try sources(), id: "abc123", run: busy.run, pause: { _ in })
+            XCTFail("it should have failed")
+        } catch { XCTAssertEqual(error.localizedDescription, "Show Reader is still running.") }
+        XCTAssertEqual(busy.starts, 4)
+        XCTAssertEqual(busy.sent.last, ShowReader.done("abc123"))
     }
 
     /// Stop, or closing the screen: the console is told to stop this reading
@@ -233,7 +264,8 @@ final class ShowReaderTests: XCTestCase {
         "sequences":{"count":2,"list":[{"no":7,"name":"Act One","cues":302,"list":[{"name":"OffCue"},{"name":"CueZero"},{"name":"Scene 1"},{"name":"Scene 2"}]},
           {"no":8,"name":"Short","cues":3,"list":[{"name":"OffCue"},{"name":"CueZero"},{"name":"Only"}]}]},
         "macros":{"count":1,"list":[{"no":1,"name":"Long one","count":70,"lines":["Go+ Sequence 1","Lua \\"aaa ..."]}]},
-        "pages":{"count":1,"list":[{"no":1,"name":"Busy","count":500,"executors":[{"no":101,"holds":"Main","kind":"Sequence"}]}]},
+        "types":{"count":402,"list":[{"maker":"ARRI","name":"SkyPanel","modes":[{"name":"Mode 1","used":2,"channels":12}]}]},"fixtures":[{"id":1,"name":"Soft 1","patch":"1.001"}],
+        "pages":{"count":300,"list":[{"no":1,"name":"Busy","count":500,"executors":[{"no":101,"holds":"Main","kind":"Sequence"}]}]},
         "dataPools":{"count":3,"list":[{"no":1,"name":"Default"},{"no":2,"name":"Festival"},{"no":3,"name":"Corporate"}]}}
         """.utf8))
         func section(_ title: String) -> ConsoleShow.Section { show.sections.first { $0.title == title }! }
@@ -242,7 +274,8 @@ final class ShowReaderTests: XCTestCase {
         XCTAssertEqual(section("Sequences").lines, ["7 Act One: 300 cues (Scene 1, Scene 2, ...)", "8 Short: 1 cue (Only)"])
         XCTAssertEqual(section("Macros").lines, ["1 Long one: Go+ Sequence 1 ; Lua \"aaa ..., and 68 more lines"])
         XCTAssertEqual(section("Pages").summary, "500 executors on 1 page")
-        XCTAssertEqual(section("Pages").lines, ["Page 1 Busy: 500 executors", "  101 Sequence Main", "  and 499 more"])
+        XCTAssertEqual(section("Pages").lines, ["Page 1 Busy: 500 executors", "  101 Sequence Main", "  and 499 more", "and 299 more pages that weren't read"])
+        XCTAssertEqual(section("Patch").lines, ["2 x ARRI SkyPanel: Mode 1, 12 channels", "and 401 more fixture types that weren't read", "1 Soft 1 at 1.001"])
         XCTAssertEqual(section("The rest").lines, ["Data pools (3): Default, Festival, Corporate. Only Default was read: the one selected on the console"])
     }
 

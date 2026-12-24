@@ -666,11 +666,14 @@ end
 
 -- Lua sent in parts is kept for each device: boot.lua keeps one lot for
 -- everyone, so two devices sending at once would run each other's. Its own
--- is only used until this file is up.
+-- is only used until this file is up. Every part is sent before the run, so
+-- parts left over from a lot that was given up on are all written over.
 function ops.put(c, b)
-  local i, _, s = b:match('^(%d+) (%d+) (.*)')
+  local i, n, s = b:match('^(%d+) (%d+) (.*)')
   if not i then error('put what?', 0) end
-  if i == '1' or not c.parts then c.parts = {} end
+  -- Afresh when it's a different length from the last lot, not when part 1
+  -- comes: on a bad Wi-Fi part 1 can be the last to arrive.
+  if c.of ~= n or not c.parts then c.parts, c.of = {}, n end
   c.parts[tonumber(i)] = s
   return i
 end

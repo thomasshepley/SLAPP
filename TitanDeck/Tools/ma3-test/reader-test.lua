@@ -197,10 +197,18 @@ check('Stop gets out at the first pause', not okStop and why == 'Stopped.', tost
 -- The live wrapper, on the real core.lua: a job that keeps the text for the
 -- app that asked, and puts back the job that was there.
 do
-  local D = { c = {}, op = function() end, say = function() end, drop = function() end }
+  local late = 0
+  local D = { c = {}, op = function() end, say = function() end, drop = function() end, so = { gettime = function() return M.now + late end } }
   assert(load(source('core.lua'), '=core'))(D)
   local function live(id) return (source('reader-live.lua'):gsub('@READER@', function() return source('reader.lua') end):gsub('@ID@', id)) end
-  local function turn(times) for _ = 1, times do if not (D.job and D.job.co) then return end M.step(0.03) X.frame(0.03) end end
+  -- looks: the app asking how it's going, which says someone is still waiting.
+  local function turn(times, unwatched)
+    for _ = 1, times do
+      if not (D.job and D.job.co) then return end
+      if not unwatched then D.shownAt = D.so.gettime() end
+      M.step(0.03) X.frame(0.03)
+    end
+  end
   -- A build that finished, with its log.
   D.start('Showfile Starter', function(_, _, log) log('Problem: one') return 'All done.' end)
   M.step(0.1)
@@ -210,6 +218,16 @@ do
   check('the live one answers at once', assert(load(live('aaa'), '=reader-live'))(D) == 'started' and D.shown == nil and D.shownFor == 'aaa')
   check('it is the job while it reads', D.job.name == 'Show Reader' and D.job.co)
   check('one at a time', not pcall(assert(load(live('bbb'), '=reader-live')), D) and D.shownFor == 'aaa')
+  -- What the app sends when its reading ends, as ShowReader.done writes it.
+  local function done(id)
+    if D.shownFor ~= id then return '' end
+    local j = D.job
+    if j and j.name == 'Show Reader' and j.co then j.stop = true end
+    D.shown, D.shownFailed, D.shownFor = nil, nil, nil
+    return ''
+  end
+  done('bbb')
+  check('the one refused ends nothing', D.shownFor == 'aaa' and D.job.name == 'Show Reader' and not D.job.stop)
   turn(200000)
   check('the job keeps what it read as text', type(D.shown) == 'string' and D.shown:sub(1, 1) == '{' and D.shown:find('"made":"TitanDeck Show Reader 1"', 1, true), tostring(D.shownFailed))
   check('the build is back, with its log', D.job == built and #D.job.log == 1 and D.job.result == 'All done.')
@@ -217,8 +235,8 @@ do
   assert(load(live('ccc'), '=reader-live'))(D)
   turn(2)
   local reader = D.job
-  reader.stop = true
-  D.shown, D.shownFailed, D.shownFor = nil, nil, nil
+  done('ccc')
+  check('ending it stops it', reader.stop == true and D.shownFor == nil)
   turn(200000)
   check('a stopped read keeps nothing', D.shown == nil and D.shownFailed == nil and reader.failed == nil and D.job == built, tostring(D.shown and #D.shown))
   -- Stopped by someone else (the console's own Stop): the app is told why.
@@ -227,6 +245,18 @@ do
   D.ops.stop()
   turn(200000)
   check('a read stopped from elsewhere says so', D.shown == nil and D.shownFailed == 'Stopped.' and D.job == built, tostring(D.shownFailed))
+  -- The app went away (asleep, closed, off the network): nobody will end
+  -- it, so it ends itself, keeps nothing and the build's job is back.
+  assert(load(live('fff'), '=reader-live'))(D)
+  turn(2)
+  local left = D.job
+  late = 9
+  turn(200000, true)
+  check('a read nobody is waiting for ends itself', left.name == 'Show Reader' and not left.co and D.shown == nil and D.shownFor == nil and D.job == built, tostring(D.shownFor))
+  late = 0
+  assert(load(live('ggg'), '=reader-live'))(D)
+  turn(200000)
+  check('and the next one reads', type(D.shown) == 'string' and D.shownFor == 'ggg')
   check('an older console is told to reconnect', not pcall(assert(load(live('eee'), '=reader-live')), {}))
 end
 

@@ -34,7 +34,7 @@ function D.op(c,o,b)
  if o=='hi' then return tostring(D.v)..' '..D.port end
  if o=='put' then
   local i,n,s=b:match('^(%d+) (%d+) (.*)')
-  if i=='1' then D.parts={} end
+  if D.of~=n then D.parts={} D.of=n end
   D.parts[tonumber(i)]=s
   return i
  end

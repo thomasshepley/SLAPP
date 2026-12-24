@@ -44,7 +44,10 @@ briefly when they come up, and keep it conversational.
   `ConsoleShow` reads the answer loosely: `D.json` writes an empty table as `[]`, whatever it was meant to be.
   Each reading has an id (`D.shownFor`): state, pieces and the ending Lua do nothing for another reading's, so two
   devices never mix, and `ShowReader.read` always ends its own on the console (Stop, closing the screen, giving up).
-  It never sends the link's global `stop`, which would stop a Starter build. The reader puts back the job that was
+  It never sends the link's global `stop`, which would stop a Starter build. The state look stamps `D.shownAt`; a
+  reader nobody has looked at for 8 seconds (the iPad asleep or off the network) ends itself and keeps nothing. A
+  start refused with "Show Reader is still running." is asked again a few times, and the screen makes a new read
+  wait for the stopped one to have ended. The reader puts back the job that was
   there (`D.job`), so a build's log survives a read. Text is cut on a whole letter and written as JSON a table at a
   time between pauses. `Used` on a universe, type or mode is a count of fixtures, not channels. Only the selected
   data pool is read, and the screen says so. Lua sent in parts is kept per device (`ops.put`/`ops.run` in core.lua;
