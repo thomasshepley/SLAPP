@@ -45,9 +45,21 @@ def build(td, file, secs=300):
 
 
 
-STATE_LUA = "local D = ...\nlocal j = D.job\nif j and j.name == 'Show Reader' then\nif j.co then return 'busy ' .. tostring(j.done) .. ' ' .. tostring(j.of) .. ' ' .. tostring(j.text) end\nif j.failed then return 'failed ' .. tostring(j.failed) end\nend\nif D.shown then return 'ready ' .. #D.shown end\nreturn 'failed The console has nothing read. Try again.'"
-PIECE = "local D = ... return (D.shown or ''):sub(%d, %d)"
-FORGET = "local D = ... D.shown = nil return ''"
+STATE_LUA = "local D = ...\nif D.shownFor ~= '%s' then return 'failed Another TitanDeck started reading the show. Try again.' end\nlocal j = D.job\nif j and j.name == 'Show Reader' and j.co then return 'busy ' .. tostring(j.done) .. ' ' .. tostring(j.of) .. ' ' .. tostring(j.text) end\nif D.shownFailed then return 'failed ' .. tostring(D.shownFailed) end\nif D.shown then return 'ready ' .. #D.shown end\nreturn 'failed The console has nothing read. Try again.'"
+PIECE = "local D = ... if D.shownFor ~= '%s' then return '' end return (D.shown or ''):sub(%d, %d)"
+DONE = "local D = ...\nif D.shownFor ~= '%s' then return '' end\nlocal j = D.job\nif j and j.name == 'Show Reader' and j.co then j.stop = true end\nD.shown, D.shownFailed, D.shownFor = nil, nil, nil\nreturn ''"
+JOB = "local D = ... local j = D.job return j and (tostring(j.name) .. ' | running ' .. tostring(j.co ~= nil) .. ' | ' .. tostring(j.result or j.failed) .. ' | log ' .. #j.log) or 'no job'"
+KEPT = "local D = ... return tostring(D.shown and #D.shown) .. ' ' .. tostring(D.shownFailed) .. ' ' .. tostring(D.shownFor)"
+NEXT = [0]
+
+
+def start(td):
+    NEXT[0] += 1
+    rid = "rig%03d" % NEXT[0]
+    code = open("C:/rig/files/reader-live.lua", encoding="utf-8").read().replace("@ID@", rid)
+    return rid, td.run(code, 20)
+
+
 COUNTS = """
 local p = DataPool()
 local function n(h) local ok, t = pcall(function() return h:Children() end) return ok and t and #t or -1 end
@@ -58,12 +70,12 @@ return { groups = n(p.Groups), sequences = n(p.Sequences), macros = n(p.Macros),
 
 
 def read(td, label, piece=4400):
-    code = open("C:/rig/files/reader-live.lua", encoding="utf-8").read()
     t0 = time.time()
-    print(f"## {label}: start ->", td.run(code, 20), flush=True)
+    rid, began = start(td)
+    print(f"## {label}: start ->", began, flush=True)
     size, looks = 0, 0
     while time.time() < t0 + 120:
-        r = td.run(STATE_LUA, 10)
+        r = td.run(STATE_LUA % rid, 10)
         looks += 1
         if not r or r[0] != "ok":
             print("  state ->", r)
@@ -82,14 +94,14 @@ def read(td, label, piece=4400):
     t1, text, pieces = time.time(), "", 0
     while len(text.encode()) < size:
         have = len(text.encode())
-        r = td.run(PIECE % (have + 1, have + piece), 15)
+        r = td.run(PIECE % (rid, have + 1, have + piece), 15)
         pieces += 1
         if not r or r[0] != "ok" or not r[1]:
             print("  piece ->", r and (r[0], r[1][:80]))
             return None
         text += r[1]
     print(f"  fetched {size} bytes in {pieces} pieces, {time.time() - t1:.2f} s; whole thing {time.time() - t0:.2f} s")
-    print("  forget ->", td.run(FORGET, 10), "then state ->", td.run(STATE_LUA, 10))
+    print("  done ->", td.run(DONE % rid, 10), "kept:", td.run(KEPT, 10), "then state ->", td.run(STATE_LUA % rid, 10))
     try:
         return json.loads(text)
     except ValueError as e:
@@ -132,6 +144,45 @@ brief(d)
 after = lua(COUNTS)
 print("after: ", json.dumps(after))
 print("unchanged:", after == before, json.dumps(lua(STATE)))
+
+# The build's job, with its log, is back after a read.
+print("the job after a read:", td.run(JOB, 10))
+
+# A second start while one is reading is refused, and the first still finishes.
+rid, began = start(td)
+other, refused = start(td)
+print("## two at once: first ->", began, "second ->", refused, "kept for:", td.run(KEPT, 10))
+t0 = time.time()
+while time.time() < t0 + 60:
+    r = td.run(STATE_LUA % rid, 10)
+    if not r or not r[1].startswith("busy"):
+        break
+    time.sleep(0.3)
+print(f"  the first after {time.time() - t0:.2f} s:", r and r[1][:60], "| the second's state:", td.run(STATE_LUA % other, 10))
+print("  done ->", td.run(DONE % rid, 10), "kept:", td.run(KEPT, 10), "job:", td.run(JOB, 10))
+
+# Stop straight after the start, as the app does when Stop is pressed or the screen is closed.
+rid, began = start(td)
+print("## stopped at once: start ->", began, "done ->", td.run(DONE % rid, 10), "job now:", td.run(JOB, 10))
+t0 = time.time()
+while time.time() < t0 + 30:
+    r = td.run(JOB, 10)
+    if r and "Show Reader | running true" not in r[1]:
+        break
+    time.sleep(0.2)
+print(f"  ended after {time.time() - t0:.2f} s, job:", r, "kept:", td.run(KEPT, 10), "state:", td.run(STATE_LUA % rid, 10))
+
+# Stopped by the link's own stop (a Stop pressed elsewhere): the reading says so, and the build's job is back.
+rid, began = start(td)
+td.send("stop")
+t0 = time.time()
+while time.time() < t0 + 30:
+    r = td.run(STATE_LUA % rid, 10)
+    if not r or not r[1].startswith("busy"):
+        break
+    time.sleep(0.2)
+print("## stopped from elsewhere:", r, "job:", td.run(JOB, 10))
+print("  done ->", td.run(DONE % rid, 10), "kept:", td.run(KEPT, 10))
 
 # Twice in a row, and one started while the last is still kept.
 d2 = read(td, "again")
