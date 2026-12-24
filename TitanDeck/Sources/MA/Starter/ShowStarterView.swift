@@ -75,8 +75,11 @@ struct ShowStarterView: View {
         }
     }
 
+    /// Reads the show it was made for, whichever is selected by the time it's
+    /// asked: a screen on its way out still saves into its own show.
     private var recipe: Binding<ShowRecipe> {
-        Binding(get: { store.selected ?? ShowRecipe() }, set: { store.selected = $0 })
+        let id = store.selectedID
+        return Binding(get: { store.recipes.first { $0.id == id } ?? ShowRecipe() }, set: { store.selected = $0 })
     }
 
     // MARK: Pages

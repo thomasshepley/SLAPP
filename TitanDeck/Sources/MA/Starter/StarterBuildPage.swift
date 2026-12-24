@@ -27,7 +27,10 @@ struct StarterBuildPage: View {
     private var blocker: String? {
         if Self.sources == nil { return "This copy of TitanDeck is missing its console code. Reinstall it." }
         if recipe.rows.isEmpty, !plan.isOnlyUniverses {
-            return recipe.bands.isEmpty ? "Add some fixtures first." : "Add some fixtures first, or switch on DMX output in What to build to set up the universes on their own."
+            if recipe.bands.isEmpty { return "Add some fixtures first." }
+            return recipe.parts.output
+                ? "Add some fixtures first, or give a band a network output or the console's DMX sockets on the Universes page to set up the universes on their own."
+                : "Add some fixtures first, or switch on DMX output in What to build to set up the universes on their own."
         }
         if recipe.consoleName.isEmpty { return "Give the show a name first." }
         if recipe.parts.isEmpty { return "Everything's switched off in What to build." }

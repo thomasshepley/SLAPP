@@ -248,7 +248,7 @@ end
 
 -- Every fixture in the patch with a number, and every address in use.
 local function readPatch(p)
-  local ids, spans, unknown = {}, {}, {}
+  local ids, spans, unknown, starts = {}, {}, {}, {}
   local function walk(holder)
     for _, f in ipairs(children(holder)) do
       if class(f) == 'Fixture' then
@@ -260,6 +260,8 @@ local function readPatch(p)
           if b == 1 and text == '' then text = shown(f, 'Patch') or '' end
           local at = absolute(text)
           if at then
+            -- Kept whether or not its size can be read: its universe is in use.
+            starts[#starts + 1] = at
             if not breaks then local _, _, x = footprint(field(f, 'ModeDirect')) breaks = x end
             if breaks[b] then spans[#spans + 1] = { first = at, last = at + breaks[b] - 1, id = id or name(f) }
             else unknown[#unknown + 1] = tostring(id or name(f)) end
@@ -271,7 +273,7 @@ local function readPatch(p)
     end
   end
   for _, s in ipairs(children(field(p, 'Stages'))) do walk(field(s, 'Fixtures')) end
-  return { ids = ids, spans = spans, unknown = unknown }
+  return { ids = ids, spans = spans, unknown = unknown, starts = starts }
 end
 
 local function clashAt(spans, first, last)
@@ -1569,7 +1571,9 @@ local function macros()
   end
   -- For a rig that stays dark: a master left down keeps holding its lights
   -- back, on whatever page it is. This puts every group master back up.
-  if B.pages and B.masters ~= false and (all or (kinds[1] and kinds[1].group)) then
+  local mastered = all or (S.links or {}).wired or (S.links or {}).wireless
+  for _, k in ipairs(kinds) do mastered = mastered or k.group end
+  if B.pages and B.masters ~= false and mastered then
     tools[#tools + 1] = { 'Masters at Full', { 'FaderMaster Group Thru At 100' } }
   end
   if #tools > 0 then
@@ -1815,8 +1819,9 @@ local function onSockets(want)
   local lit, wanted = {}, {}
   local okPatch, now = pcall(readPatch, live())
   -- Without the patch there's no telling which sockets are in use.
+  if not okPatch and now == 'Stopped.' then error(now, 0) end
   local known = okPatch or S.before ~= nil
-  for _, x in ipairs(okPatch and now.spans or (S.before or {}).spans or {}) do lit[x.first // 512 + 1] = true end
+  for _, at in ipairs(okPatch and now.starts or (S.before or {}).starts or {}) do lit[at // 512 + 1] = true end
   for _, r in ipairs(rows) do
     for _, u in ipairs(r.ok and r.units or {}) do
       local first = u.at and absolute(u.at)
@@ -1937,7 +1942,7 @@ local function output()
       if yes(node, 'Out') then done(protocols[k].said .. ' output is on.') else bad(protocols[k].said .. ' output didn\'t switch on. Do it in Menu, DMX Protocols.') end
     end
   end
-  if next(used) and not O.live then log('Note: nothing is being sent yet. When you\'re on the show network, enable the lines and Output in Menu, DMX Protocols.') end
+  if next(used) and not O.live then log('Note: nothing is being sent over the network yet. When you\'re on the show network, enable the lines and Output in Menu, DMX Protocols.') end
   -- A plain Load Show brings the show and leaves the console's outputs as they are.
   if next(used) or #wired > 0 then log('Note: on another console, tick Output Stations and DMX Protocols when you load this show, or its DMX sockets and network lines stay as that console has them.') end
   -- A console only sends the universes its hardware has parameters for.

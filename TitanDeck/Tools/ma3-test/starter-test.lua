@@ -42,8 +42,10 @@ end
 
 -- Runs it the way the console does: a slice at a time.
 local logs, notes, slices
+local stoppedAt
 local function go(r, stopAfter)
   logs, notes, slices = {}, {}, 0
+  stoppedAt = nil
   local stop = false
   local co = coroutine.create(function()
     return build(r, function(s) coroutine.yield(s) end, function(d, of, t) notes[#notes + 1] = { d, of, t } end, function(t) logs[#logs + 1] = t end, function() return stop end)
@@ -53,7 +55,7 @@ local function go(r, stopAfter)
     if not ok then return false, v end
     if coroutine.status(co) == 'dead' then return true, v end
     slices = slices + 1
-    if stopAfter and slices >= stopAfter then stop = true end
+    if stopAfter and slices >= stopAfter and not stop then stop = true stoppedAt = #logs end
     assert(X.clock < 4000, 'never finishes')
     X.frame(v)
   end
@@ -144,7 +146,7 @@ local protocols = M.root.DeviceConfigurations.DMXProtocols
 local sacn = protocols.sACN.sACNDataCollect:Children()
 check('sACN in one line for universes that run on', #sacn == 1 and sacn[1].Amount == '2' and sacn[1].Enabled == 'No' and protocols.sACN.Out == 'No')
 check('Art-Net to its own number', protocols.ArtNet.ArtNetDataCollect:Children()[1]['Art-NetAbsolute'] == '4')
-check('says nothing is being sent', said('Note', 'nothing is being sent yet'))
+check('says nothing is being sent', said('Note', 'nothing is being sent over the network yet'))
 check('wireless universe named', ShowData().LivePatch.DmxUniverses:Children()[5].Name == 'Floor Wireless' and ShowData().LivePatch.DmxUniverses:Children()[2].name == 'DmxUniverse 2')
 check('the console is given time', slices > 60, slices)
 local last = 0
@@ -331,7 +333,7 @@ check('tv: no group for a band or a universe on the faders', at(209) == nil and 
 check('tv: masters are in Scaling mode', group('All 2').Mode == 'Scaling' and group('Panels').Mode == 'Scaling' and group('Wired').Mode == 'Scaling' and group('Wireless').Mode == 'Scaling', group('All 2').Mode)
 check('tv: groups with no fader are left with no master mode', group('Panels Odd').Mode == nil and group('Wired sACN').Mode == nil, group('Panels Odd').Mode)
 check('tv: says how the masters add up', said('Done', '(Scaling: a light under two of them takes both)') and not said('Problem', 'master mode'))
-check('tv: a macro puts every master back up', X.named('Macros', 'Masters at Full') ~= nil)
+check('tv: a macro puts every master back up', X.named('Macros', 'Masters at Full') ~= nil and X.named('Macros', 'Masters at Full'):Children()[1].Command == 'FaderMaster Group Thru At 100')
 X.reset({ noModes = { Scaling = true } })
 ok, v = go(tv())
 check('tv: a console with no Scaling gets Negative masters', ok and group('Wired').Mode == 'Negative' and said('Done', '(Negative: the lowest one over a light wins)') and not said('Problem', 'master mode'), group('Wired').Mode)
@@ -359,6 +361,35 @@ local twin = M.root.DeviceConfigurations.OutputStations:Children()[1]:Children()
 local own = M.root.DeviceConfigurations.OutputStations:Children()[1]:Children()[4]:Children()[1]
 check('tv: our own station is found by its address among others of the same name', ok and twin.XLRA == '90' and twin.XLRB == '91' and own.XLRA == '1' and own.XLRB == '2', tostring(own.XLRA) .. ' ' .. tostring(twin.XLRA))
 check('tv: an RDM socket counts as one that sends', said('Done', 'universe 1 on A') and said('Done', '2 on B') and said('Skipped', '3 on C') and not said('Note', 'no DMX socket here'))
+-- A fixture whose size the console won't give still has an address, so its
+-- universe is in use and its socket stays.
+X.reset({ sockets = { 1, 2, 30, 40, 5, 6 }, fixtures = { { id = 901, at = '40.001', type = 2 } } })
+X.fixture(901)._p.ModeDirect = X.mode('Odd', 9, nil, {}, '')
+ok, v = go(tv())
+check('tv: a socket stays with a light whose size can\'t be read', ok and socket('C') == '3' and socket('D') == '40' and said('Note', 'D (universe 40) carries a universe with lights on'), socket('D'))
+-- Stop while the output step is reading the patch: nothing after it is changed.
+do
+  local real, t = os.clock, 0
+  os.clock = function() t = t + 0.01 return t end
+  local many, late, tried = {}, nil, 0
+  for i = 1, 40 do many[i] = { id = 900 + i, at = ('%d.%03d'):format(100 + i, 1), type = 2 } end
+  for stopAfter = 1, 400 do
+    X.reset({ sockets = { 21, 22, 23, 24, 25, 26 }, fixtures = many })
+    local bare = tv({ rows = {}, types = {} })
+    bare.output = { live = true }
+    go(bare, stopAfter)
+    if stoppedAt == nil then break end
+    tried = tried + 1
+    for i = stoppedAt + 1, #logs do
+      if logs[i]:match('^Done: The console') or logs[i]:match('^Done: sACN') then late = late or (stopAfter .. ': ' .. logs[i]) end
+    end
+  end
+  os.clock = real
+  check('tv: nothing is changed after Stop, wherever it lands', tried > 20 and late == nil, tostring(late) .. ' after ' .. tried .. ' tries')
+end
+X.reset()
+ok, v = go(tv({ build = (function() local b = tv().build b.groups = { types = false, all = false, oddEven = true, halves = true, thirds = true, universes = true } return b end)() }))
+check('tv: Wired and Wireless masters alone still get Masters at Full', ok and group('Wired').Mode == 'Scaling' and X.named('Macros', 'Masters at Full') ~= nil, tostring(v))
 X.reset({ sockets = { 7, 8, 1 } })
 ok, v = go(tv())
 check('tv: a socket on one of the rig\'s own universes is kept', ok and socket('A') == '7' and socket('B') == '8' and socket('C') == '1' and said('Note', 'no DMX socket here for universe 2, 3, 4, 5, 6'), socket('A') .. socket('B') .. socket('C'))

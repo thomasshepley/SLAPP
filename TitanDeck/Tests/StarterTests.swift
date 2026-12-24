@@ -244,6 +244,35 @@ final class StarterTests: XCTestCase {
         XCTAssertEqual(made.universe(9)?.link, .wireless)
     }
 
+    func testAUniverseTakenIntoABandKeepsWhatWasTypedForIt() {
+        var made = ShowRecipe(name: "Loose")
+        made.universes = [RigUniverse(number: 1), RigUniverse(number: 8), RigUniverse(number: 12, link: .wireless)]
+        made.universes[0].box = "Node A port 1"
+        made.universes[1].name = "Dimmers"
+        made.universes[1].outputNumber = 108
+        made.universes[2].box = "TX by the door"
+        made.setBands(RigBand.tvAndFilm)
+        XCTAssertEqual(made.universe(1)?.box, "Node A port 1")
+        XCTAssertEqual(made.universe(1)?.onSocket, true)
+        XCTAssertEqual(made.universe(8)?.name, "Dimmers")
+        XCTAssertEqual(made.universe(8)?.outputNumber, 108, "still sACN, so its own number stays")
+        XCTAssertEqual(made.universe(12)?.box, "TX by the door")
+        XCTAssertEqual(made.universe(13)?.box, "CRMX transmitter")
+        // Out of the wireless band and into the wired one: the band's own box goes, a typed one stays.
+        var bands = made.bands
+        bands[1].last = 13
+        bands[2].first = 14
+        made.setBands(bands)
+        XCTAssertEqual(made.universe(12)?.box, "TX by the door")
+        XCTAssertEqual(made.universe(13)?.box, "")
+        XCTAssertEqual(made.universe(13)?.link, .copper)
+        // A change of network drops a number that belonged to the old one.
+        bands[1].output = .artnet
+        made.setBands(bands)
+        XCTAssertNil(made.universe(8)?.outputNumber)
+        XCTAssertEqual(made.universe(8)?.outputTitle, "Art-Net 7 (0:0:7)")
+    }
+
     func testBandsAreKeptInsideTheUniversesThereAre() {
         var made = ShowRecipe(name: "Edges")
         made.setBands([RigBand(name: "Odd", first: 0, last: -3), RigBand(name: "Far", first: 1020, last: 4000)])

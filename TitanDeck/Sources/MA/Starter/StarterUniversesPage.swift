@@ -168,7 +168,8 @@ private struct BandEditor: View {
         let now = draft
         let band = $draft
         let plan = RigPlan(recipe)
-        let inIt = plan.universes.filter { $0.band?.id == id }
+        // What it will hold once it's saved, so the three rows below agree.
+        let inIt = plan.universes.filter { now.range.contains($0.number) }
         Form {
             Section {
                 LabeledContent("Name") {
@@ -306,7 +307,7 @@ private struct UniverseEditor: View {
                     switch settings.network {
                     case .sacn: Text("A multicast sACN line is added for it.")
                     case .artnet: Text("Art-Net counts from 0, so universe 1 is usually Art-Net 0. In brackets: net, sub-net, universe. It's sent as broadcast.")
-                    default: if !settings.onSocket { Text("Nothing's changed for this universe.") }
+                    default: if !settings.onSocket { Text(recipe.band(of: number) == nil ? "Nothing's changed for this universe." : "No output is set up for this universe. It's still named after its band.") }
                     }
                 }
             }
