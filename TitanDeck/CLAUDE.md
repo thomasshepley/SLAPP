@@ -52,7 +52,12 @@ briefly when they come up, and keep it conversational.
   `Root().DeviceConfigurations.OutputStations` (`XLRA`..`XLRH` on the station the network calls Local). A real
   socket always carries some universe, so the Starter only takes one whose universe has no lights on it and isn't
   wanted, and says which universes got none. Masters go on the executor page for the main groups only: All, each
-  kind of light, Wired and Wireless (`build.masters`), carrying on to a second page past executor 215.
+  kind of light, Wired and Wireless (`build.masters`), carrying on to a second page past executor 215. A group
+  only masters once it has a `Mode`: a new group has None, and putting it on an executor gives it the show's
+  preference (Positive on onPC 2.5.1.1, highest wins), so the Starter sets Scaling itself and falls back to
+  Negative. A master's level moves a frame after the command, so read it back in a later call, not the same one.
+  Bands are changed through `ShowRecipe.setBands`, which sets up universes that changed band and otherwise only
+  changes what changed about the band.
   Types come from the console's libraries (Astera, ARRI and Robe only from the grandMA2 one, where a fixture's modes can
   be spread over files like `titan tube`, `titan tube ` and `titan tube 5`), so it tries each until one has the mode.
 - **A press can open a question** (Store onto something: Overwrite, Merge?), and `Cmd` doesn't return until it's

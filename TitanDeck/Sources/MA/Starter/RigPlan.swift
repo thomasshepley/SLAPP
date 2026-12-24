@@ -243,6 +243,10 @@ struct RigPlan: Equatable {
                 let first = max(band.first, other.first), last = min(band.last, other.last)
                 out.append(Issue(kind: .problem, text: "\(band.title) and \(other.title) share universe\(first == last ? " \(first)" : "s \(first)-\(last)")."))
             }
+            // The console tells them apart by name.
+            if recipe.bands[(i + 1)...].contains(where: { $0.title.lowercased() == band.title.lowercased() }) {
+                out.append(Issue(kind: .problem, text: "Two bands are called \(band.title). Give each its own name, as the console tells them apart by it."))
+            }
         }
         return out
     }
@@ -278,7 +282,7 @@ struct RigPlan: Equatable {
 
         let wireless = universes.filter { $0.settings.link == .wireless && $0.fixtures > 0 }
         for use in wireless {
-            if !use.settings.output.isNetwork {
+            if use.settings.isLeftAlone {
                 say("Universe \(use.number) is wireless, but nothing's set to feed its transmitter.", universe: use.number)
             }
             if use.fraction > 0.9 {

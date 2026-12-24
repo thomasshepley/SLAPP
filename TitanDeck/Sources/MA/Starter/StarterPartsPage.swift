@@ -21,7 +21,7 @@ struct StarterShowPage: View {
                      : "grandMA3 takes up to \(ShowRecipe.longestName) characters and leaves some out, such as full stops and commas.")
             }
             Section {
-                Label("Open your own template show on the console before you build. Everything in it stays: this adds to a copy with the new name.", systemImage: "doc.on.doc")
+                Label("Open your own template show on the console before you build. Everything in it stays: this adds to a copy with the new name. Only a DMX socket with no lights on its universe is ever pointed somewhere new.", systemImage: "doc.on.doc")
             } header: {
                 Text("Your template")
             }
@@ -90,7 +90,8 @@ struct StarterPartsPage: View {
                 Text("To run it with")
             } footer: {
                 if parts.page && parts.masters {
-                    Text("A master's key selects its group, and its fader holds that group's level down. More than fourteen carry on to a second page.")
+                    Text("A master's key selects its group, and its fader holds that group's level down. A light under two masters takes both. More than fourteen carry on to a second page."
+                         + (parts.macros ? " A Masters at Full macro puts them all back up." : ""))
                 }
             }
             if !parts.needs.isEmpty {

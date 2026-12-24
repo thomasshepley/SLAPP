@@ -107,7 +107,7 @@ struct StarterBuildPage: View {
                 } else if !connected {
                     Text("Connect to a grandMA3 in the Console tab, or take it across on a USB stick below.")
                 }
-                Text("New, and not yet proven on a real console. Try it on onPC or away from a show first. Your template is saved to a new show before anything's added, and nothing in it is overwritten.")
+                Text("New, and not yet proven on a real console. Try it on onPC or away from a show first. Your template is saved to a new show before anything's added, and nothing in it is overwritten. The one thing that's moved is a DMX socket on the console whose universe has no lights on it: it can be given one of yours.")
             }
         }
     }

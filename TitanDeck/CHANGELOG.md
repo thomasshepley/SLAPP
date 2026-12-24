@@ -14,11 +14,12 @@ with every change that goes to `main`.
 - You can build with no fixtures at all: the console then just sets up the universes, so a start show is ready before you know the rig.
 - A universe can now go out of a DMX socket and the network at the same time. The Starter never takes a socket whose universe has lights on it, and tells you which universes didn't get one.
 - New masters on the executor page: a fader for All, each kind of light, Wired and Wireless. The fader's key selects the group. If there are more than fit, they carry on to a second page.
+- The masters are set to Scaling, so a light under two of them (All and its own kind, say) takes both. Left as the console makes them, only the highest one would count and the others would look dead. A new Masters at Full macro puts every group master back up, for when a rig stays dark.
 - New groups for Wired and Wireless, and one for each band when that's different. "Copper" is now called "Wired" everywhere.
 - Each band gets its own sACN line, so a line your template already has in one band's way no longer stops the others.
-- You can change the bands, add your own, or switch a show to the TV & Film universes on the Universes page. Shows you made before open as they were.
+- You can change the bands, add your own, or switch a show to the TV & Film universes on the Universes page. A band's changes are made when you go back from it, and only what you changed about the band is changed on its universes. Shows you made before open as they were.
 - The Studio and Film examples now use the TV & Film universes too.
-- Tested on onPC 2.5.1, not yet on a console. onPC has three sockets and a grandMA3 light has more, so check Menu > Output Configuration after the first build on yours.
+- Tested on onPC 2.5.1, not yet on a console. onPC has three sockets and a grandMA3 light has more, so check Menu > Output Configuration after the first build on yours. onPC puts out no levels without MA hardware, so how the masters dim is also one to check on yours.
 
 ## 0.48.1 - 2026-12-23 - grandMA3: naming things no longer blocks your keys
 

@@ -168,11 +168,12 @@ final class StarterTests: XCTestCase {
     func testChangingABandChangesItsUniverses() {
         var made = tvAndFilm()
         made.universes[7].name = "Dimmers"
-        made.bands[1].output = .artnet
-        made.bands[1].socket = true
-        made.bands[1].last = 12
-        made.bands[2].first = 13
-        made.apply(made.bands[1])
+        var bands = made.bands
+        bands[1].output = .artnet
+        bands[1].socket = true
+        bands[1].last = 12
+        bands[2].first = 13
+        made.setBands(bands)
         XCTAssertEqual(made.universe(8)?.name, "Dimmers")
         XCTAssertEqual(made.universe(8)?.outputTitle, "DMX socket + Art-Net 7 (0:0:7)")
         XCTAssertEqual(made.universe(12)?.link, .copper)
@@ -180,6 +181,103 @@ final class StarterTests: XCTestCase {
         XCTAssertEqual(RigPlan(made).problems, [])
         // More sockets than any console has.
         XCTAssertTrue(RigPlan(made).advice.contains { $0.text.contains("12 universes are set to come out of the console's own DMX sockets") })
+    }
+
+    /// What the band editor does on the way out.
+    private func change(_ recipe: inout ShowRecipe, _ index: Int, _ edit: (inout RigBand) -> Void) {
+        var bands = recipe.bands
+        edit(&bands[index])
+        recipe.setBands(bands)
+    }
+
+    func testMovingTheEdgeBetweenTwoBandsEitherWayRound() {
+        // The first band grows over the second, then the second lets go.
+        var made = tvAndFilm()
+        change(&made, 0) { $0.last = 8 }
+        XCTAssertFalse(RigPlan(made).problems.isEmpty, "two bands share 7 and 8 for now")
+        change(&made, 1) { $0.first = 9 }
+        XCTAssertEqual(RigPlan(made).problems, [])
+        XCTAssertEqual(made.universe(7)?.onSocket, true)
+        XCTAssertEqual(made.universe(8)?.outputTitle, "DMX socket + sACN 8")
+        XCTAssertEqual(made.universe(9)?.onSocket, false)
+        // The second grows over the third, then the third lets go.
+        made = tvAndFilm()
+        change(&made, 1) { $0.last = 12 }
+        change(&made, 2) { $0.first = 13 }
+        XCTAssertEqual(made.universe(11)?.link, .copper)
+        XCTAssertEqual(made.universe(12)?.box, "")
+        XCTAssertEqual(made.universe(13)?.link, .wireless)
+        // The other order: the third reaches down first.
+        made = tvAndFilm()
+        change(&made, 2) { $0.first = 9 }
+        XCTAssertEqual(made.universe(9)?.link, .copper, "still the second band's while they share it")
+        change(&made, 1) { $0.last = 8 }
+        XCTAssertEqual(made.universe(9)?.link, .wireless)
+        XCTAssertEqual(made.universe(10)?.box, "CRMX transmitter")
+        XCTAssertEqual(RigPlan(made).problems, [])
+    }
+
+    func testABandOnlyChangesWhatWasChangedAboutIt() {
+        var made = tvAndFilm()
+        made.universes[5].onSocket = false   // universe 6: the console has five free
+        made.universes[8].network = .artnet  // universe 9
+        made.universes[10].box = "TX by the door"
+        change(&made, 0) { $0.name = "Stage" }
+        change(&made, 1) { $0.name = "Nodes"; $0.box = "Luminode" }
+        change(&made, 2) { $0.box = "LumenRadio TX" }
+        XCTAssertEqual(made.universe(6)?.onSocket, false, "a new name doesn't undo one universe's choice")
+        XCTAssertEqual(made.universe(5)?.onSocket, true)
+        XCTAssertEqual(made.universe(9)?.network, .artnet)
+        XCTAssertEqual(made.universe(8)?.box, "Luminode")
+        XCTAssertEqual(made.universe(11)?.box, "TX by the door", "one given its own box keeps it")
+        XCTAssertEqual(made.universe(12)?.box, "LumenRadio TX")
+        // Typed letter by letter, as the old editor did it.
+        for text in ["L", "Lu", "Lum"] { change(&made, 1) { $0.box = text } }
+        XCTAssertEqual(made.universe(8)?.box, "Lum")
+        change(&made, 1) { $0.box = "" }
+        XCTAssertEqual(made.universe(8)?.box, "")
+        // Telling the band is telling all of them.
+        change(&made, 0) { $0.socket = false }
+        XCTAssertEqual(made.universes.prefix(6).map(\.onSocket), [false, false, false, false, false, false])
+        change(&made, 1) { $0.output = .sacn; $0.link = .wireless }
+        XCTAssertEqual(made.universe(9)?.network, .artnet, "sACN was what the band had already")
+        XCTAssertEqual(made.universe(9)?.link, .wireless)
+    }
+
+    func testBandsAreKeptInsideTheUniversesThereAre() {
+        var made = ShowRecipe(name: "Edges")
+        made.setBands([RigBand(name: "Odd", first: 0, last: -3), RigBand(name: "Far", first: 1020, last: 4000)])
+        XCTAssertEqual(made.bands.map(\.span), ["1", "1020-1024"])
+        XCTAssertEqual(made.universes.map(\.number), [1, 1020, 1021, 1022, 1023, 1024])
+        // Taking a band away leaves its universes as they were.
+        made.setBands([made.bands[0]])
+        XCTAssertEqual(made.universes.count, 6)
+    }
+
+    func testNewBandsGetANameOfTheirOwn() {
+        var made = tvAndFilm()
+        XCTAssertEqual(made.newBandName, "Band 1")
+        made.setBands(made.bands + [RigBand(name: "Band 1", first: 18, last: 18), RigBand(name: "band 2", first: 19, last: 19)])
+        XCTAssertEqual(made.newBandName, "Band 3")
+        made.setBands(made.bands.filter { $0.name != "Band 1" })
+        XCTAssertEqual(made.newBandName, "Band 1")
+        XCTAssertEqual(RigPlan(made).problems, [])
+        made.setBands(made.bands + [RigBand(name: "BAND 2", first: 30, last: 30)])
+        XCTAssertEqual(RigPlan(made).problems.map(\.text), ["Two bands are called band 2. Give each its own name, as the console tells them apart by it."])
+    }
+
+    func testAWirelessUniverseOnASocketIsFed() throws {
+        var made = ShowRecipe(name: "Radio")
+        var tubes = RigRow(model: "Tube", channels: 10, label: "Tubes")
+        tubes.count = 4
+        made.add(tubes)
+        made.universes[0].link = .wireless
+        made.universes[0].network = .none
+        XCTAssertTrue(RigPlan(made).advice.contains { $0.text.contains("nothing's set to feed its transmitter") })
+        made.universes[0].onSocket = true
+        XCTAssertFalse(RigPlan(made).advice.contains { $0.text.contains("nothing's set to feed its transmitter") })
+        let old = try JSONDecoder().decode(ShowRecipe.self, from: Data(#"{"name":"Old","rows":[{"model":"Tube","channels":10,"count":2,"universe":1}],"universes":[{"number":1,"link":"wireless","output":"port"}]}"#.utf8))
+        XCTAssertFalse(RigPlan(old).advice.contains { $0.text.contains("nothing's set to feed its transmitter") })
     }
 
     func testAnOlderShowsPortUniverseIsASocket() throws {
@@ -515,7 +613,8 @@ final class StarterTests: XCTestCase {
             var dimmer = RigRow(maker: "Generic", model: "Dimmer", mode: "Mode 0", channels: 1, label: "Kind \(index + 1)")
             dimmer.count = 2
             dimmer.firstID = 2001 + index * 10
-            dimmer.universe = index < 8 ? 8 : 12
+            // Three bands, so each of the wired ones gets a group of its own.
+            dimmer.universe = index < 4 ? 1 : index < 8 ? 8 : 12
             many.add(dimmer)
         }
         many.parts.effects = false

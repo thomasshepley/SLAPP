@@ -954,9 +954,10 @@ local function groups()
       if n then
         if not by[n] then by[n] = {} order[#order + 1] = n end
         table.insert(by[n], u)
-        local b = l and l.band and clean(l.band, 24) or ''
-        if b ~= '' then
-          if not bands[b] then bands[b] = { label = b, units = {}, first = n, radio = l.link == 'wireless' } bandOrder[#bandOrder + 1] = b end
+        -- By its whole name: two long names can start the same way.
+        local b = l and l.band and tostring(l.band) or ''
+        if b ~= '' and clean(b, 24) ~= '' then
+          if not bands[b] then bands[b] = { label = clean(b, 24), units = {}, first = n } bandOrder[#bandOrder + 1] = b end
           bands[b].first = math.min(bands[b].first, n)
           table.insert(bands[b].units, u)
         end
@@ -972,11 +973,18 @@ local function groups()
       reach[#reach + 1] = { 'Wired', wired, S.links, 'wired' }
       reach[#reach + 1] = { 'Wireless', radio, S.links, 'wireless' }
     end
+    -- The same lights, whatever order they come in.
+    local function same(a, b)
+      if #a ~= #b then return false end
+      local has = {}
+      for _, u in ipairs(b) do has[u] = true end
+      for _, u in ipairs(a) do if not has[u] then return false end end
+      return true
+    end
     for _, b in ipairs(bandOrder) do
       local band = bands[b]
-      local whole = #band.units == #all or #band.units == (band.radio and #radio or #wired)
-      local l = b:lower()
-      if not whole and l ~= 'wired' and l ~= 'wireless' then reach[#reach + 1] = { b, band.units, band, 'group' } end
+      local again = same(band.units, all) or (#reach > 0 and (same(band.units, wired) or same(band.units, radio)))
+      if not again then reach[#reach + 1] = { band.label, band.units, band, 'group' } end
     end
     for i, x in ipairs(reach) do add(row + (i - 1) // 10, (i - 1) % 10 + 1, x[1], x[2], x[3], x[4]) end
     if #reach > 0 then row = row + (#reach - 1) // 10 + 1 end
@@ -1559,6 +1567,11 @@ local function macros()
   if S.fx and #S.fx > 0 and S.fx[1].sequence then
     tools[#tools + 1] = { 'All FX Off', { 'Off Sequence ' .. S.fx[1].sequence .. ' Thru ' .. S.fx[#S.fx].sequence } }
   end
+  -- For a rig that stays dark: a master left down keeps holding its lights
+  -- back, on whatever page it is. This puts every group master back up.
+  if B.pages and B.masters ~= false and (all or (kinds[1] and kinds[1].group)) then
+    tools[#tools + 1] = { 'Masters at Full', { 'FaderMaster Group Thru At 100' } }
+  end
   if #tools > 0 then
     local n = space('Macro', #tools)
     for i, t in ipairs(tools) do one(n + i - 1, t[1], t[2]) end
@@ -1671,7 +1684,8 @@ local function page()
   local pages = {}
   local function another()
     local n = space('Page', 1, 1, true)
-    store('Page', n, #pages == 0 and 'Starter' or ('Starter ' .. (#pages + 1)))
+    -- Each is named Starter, and a name that's taken gets the next number.
+    store('Page', n, 'Starter')
     pages[#pages + 1] = n
     return n
   end
@@ -1699,23 +1713,43 @@ local function page()
     if L.wired then masters[#masters + 1] = { L.wired, 'Wired' } end
     if L.wireless then masters[#masters + 1] = { L.wireless, 'Wireless' } end
   end
-  local p = n
+  -- A master only holds its lights back once the group has a master mode,
+  -- and an executor gives a new group whatever the show prefers: Positive on
+  -- onPC 2.5.1.1, where the highest master wins, so with All at full no other
+  -- master would do a thing. Scaling lets a light under two masters take
+  -- both. Negative (the lowest wins) is for a console with no Scaling.
+  local function mastering(group)
+    local g = inPool('Group', group)
+    for _, mode in ipairs({ 'Scaling', 'Negative' }) do
+      put(g, 'Mode', mode)
+      if shown(g, 'Mode') == mode then return mode end
+    end
+  end
+  local p, modes, dead = n, {}, {}
   for _, m in ipairs(masters) do
     if e > 215 then p = another() e = 201 end
-    if on(p, e, 'Group ' .. m[1], nil, 'Master') then said[#said + 1] = m[2] end
+    if on(p, e, 'Group ' .. m[1], 'SelectFixtures', 'Master') then
+      said[#said + 1] = m[2]
+      local mode = mastering(m[1])
+      if mode then modes[mode] = true else dead[#dead + 1] = m[2] end
+    end
     e = e + 1
   end
+  if #dead > 0 then bad('Masters that wouldn\'t take a master mode, so their faders do nothing yet: ' .. list(dead) .. '. Set Mode to Scaling or Negative in each group\'s settings.') end
   local at1 = 101
   for _, x in ipairs(S.fx or {}) do
     if x.sequence and at1 <= 115 then on(n, at1, 'Sequence ' .. x.sequence, 'Toggle') at1 = at1 + 1
     elseif x.sequence and at1 <= 115 + 15 then on(n, at1 + 185, 'Sequence ' .. x.sequence, 'Toggle') at1 = at1 + 1 end
   end
-  local where = (#pages > 1 and 'pages ' or 'page ') .. n .. (#pages > 1 and ' to ' .. pages[#pages] or '')
+  local where = (#pages > 1 and 'pages ' or 'page ') .. (#pages == 2 and pages[1] .. ' and ' .. pages[2] or list(pages))
   if put1 == 0 then skip('Executors: there were no sequences or groups to put on ' .. where .. '.') return end
   if #wrong > 0 then bad('Executors that stayed empty: ' .. list(wrong) .. '.') end
   local told = {}
   if S.main then told[#told + 1] = 'the main sequence on 201' end
-  if #said > 0 then told[#told + 1] = 'a master for ' .. list(said, 12) .. ' on the faders from ' .. (S.main and 202 or 201) end
+  if #said > 0 then
+    told[#told + 1] = 'a master for ' .. list(said, 12) .. ' on the faders from ' .. (S.main and 202 or 201)
+      .. (modes.Scaling and ' (Scaling: a light under two of them takes both)' or modes.Negative and ' (Negative: the lowest one over a light wins)' or '')
+  end
   if at1 > 101 then told[#told + 1] = 'effects on the keys from 101' end
   done(plural(put1, 'executor') .. ' on ' .. where .. (#told > 0 and ': ' .. table.concat(told, ', ') or '') .. '.')
 end
@@ -1740,13 +1774,17 @@ local function sockets()
   for _, kind in ipairs(children(field(field(Root(), 'DeviceConfigurations'), 'OutputStations'))) do
     for _, s in ipairs(children(kind)) do stations[#stations + 1] = s end
   end
-  local own
+  -- By address first. A name only counts when one station has it: an onPC
+  -- can list a dozen under its computer's name.
+  local own, named = nil, {}
   for _, s in ipairs(stations) do
     for _, m in ipairs(mine) do
       local ip = shown(s, 'IP')
-      if (ip and ip ~= '' and ip == shown(m, 'IP')) or (name(s) ~= '' and name(s) == name(m)) then own = own or s end
+      if ip and ip ~= '' and ip == shown(m, 'IP') then own = own or s end
+      if name(s) ~= '' and name(s) == name(m) then named[#named + 1] = s end
     end
   end
+  if own == nil and #named == 1 then own = named[1] end
   if own == nil and #stations == 1 then own = stations[1] end
   if own == nil then return nil end
   local out = {}
@@ -1755,7 +1793,8 @@ local function sockets()
     for i = 1, math.min(count, 8) do
       local letter = string.char(64 + i)
       local mode = (shown(c, 'Mode' .. letter) or ''):lower()
-      if mode == '' or mode == 'out' then out[#out + 1] = { cfg = c, key = 'XLR' .. letter, letter = letter, uni = numeric(c, 'XLR' .. letter) } end
+      -- A socket set to RDM sends its universe as well.
+      if mode == '' or mode == 'out' or mode == 'rdm' then out[#out + 1] = { cfg = c, key = 'XLR' .. letter, letter = letter, uni = numeric(c, 'XLR' .. letter) } end
     end
   end
   return out
@@ -1775,6 +1814,8 @@ local function onSockets(want)
   end
   local lit, wanted = {}, {}
   local okPatch, now = pcall(readPatch, live())
+  -- Without the patch there's no telling which sockets are in use.
+  local known = okPatch or S.before ~= nil
   for _, x in ipairs(okPatch and now.spans or (S.before or {}).spans or {}) do lit[x.first // 512 + 1] = true end
   for _, r in ipairs(rows) do
     for _, u in ipairs(r.ok and r.units or {}) do
@@ -1786,7 +1827,7 @@ local function onSockets(want)
   local carries, free = {}, {}
   for _, s in ipairs(all) do
     if s.uni and wanted[s.uni] and not carries[s.uni] then carries[s.uni] = s
-    elseif not (s.uni and s.uni > 0 and lit[s.uni]) then free[#free + 1] = s end
+    elseif known and not (s.uni and s.uni > 0 and lit[s.uni]) then free[#free + 1] = s end
   end
   local there, set, left = {}, {}, {}
   for _, n in ipairs(want) do
@@ -1803,7 +1844,9 @@ local function onSockets(want)
   end
   if #set > 0 then done('The console\'s DMX sockets: universe ' .. list(set, 8) .. '.') end
   if #there > 0 then skip('The console\'s DMX sockets had universe ' .. list(there, 8) .. ' already.') end
-  if #left > 0 then
+  if #left > 0 and not known then
+    log('Note: the console wouldn\'t show its patch, so no DMX socket was changed and universe ' .. list(left, 12) .. ' ' .. (#left == 1 and 'has' or 'have') .. ' none. Set them in Menu, Output Configuration.')
+  elseif #left > 0 then
     local busy = {}
     for _, s in ipairs(all) do
       if s.uni and not wanted[s.uni] then busy[#busy + 1] = s.letter .. ' (universe ' .. s.uni .. ')' end
@@ -1895,6 +1938,8 @@ local function output()
     end
   end
   if next(used) and not O.live then log('Note: nothing is being sent yet. When you\'re on the show network, enable the lines and Output in Menu, DMX Protocols.') end
+  -- A plain Load Show brings the show and leaves the console's outputs as they are.
+  if next(used) or #wired > 0 then log('Note: on another console, tick Output Stations and DMX Protocols when you load this show, or its DMX sockets and network lines stay as that console has them.') end
   -- A console only sends the universes its hardware has parameters for.
   rest(0.3)
   local refused = {}

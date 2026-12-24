@@ -326,6 +326,21 @@ check('tv: a master for each main group', at(201) == X.named('Sequences', 'Main'
 check('tv: masters are faders that select', exec(207).Fader == 'Master' and exec(207).KeyPress == 'SelectFixtures' and exec(201).KeyPress == 'Go+')
 check('tv: says which masters', said('Done', 'a master for All, Panels, Spots, Wash, Tubes, Wired, Wireless'))
 check('tv: no group for a band or a universe on the faders', at(209) == nil and at(210) == nil)
+-- An executor gives a new group the show's own master mode (Positive, where
+-- the highest wins), so each master is told its mode.
+check('tv: masters are in Scaling mode', group('All 2').Mode == 'Scaling' and group('Panels').Mode == 'Scaling' and group('Wired').Mode == 'Scaling' and group('Wireless').Mode == 'Scaling', group('All 2').Mode)
+check('tv: groups with no fader are left with no master mode', group('Panels Odd').Mode == nil and group('Wired sACN').Mode == nil, group('Panels Odd').Mode)
+check('tv: says how the masters add up', said('Done', '(Scaling: a light under two of them takes both)') and not said('Problem', 'master mode'))
+check('tv: a macro puts every master back up', X.named('Macros', 'Masters at Full') ~= nil)
+X.reset({ noModes = { Scaling = true } })
+ok, v = go(tv())
+check('tv: a console with no Scaling gets Negative masters', ok and group('Wired').Mode == 'Negative' and said('Done', '(Negative: the lowest one over a light wins)') and not said('Problem', 'master mode'), group('Wired').Mode)
+X.reset({ noModes = { Scaling = true, Negative = true } })
+ok, v = go(tv())
+check('tv: masters that take no mode are a problem said out loud', ok and group('Wired').Mode == 'Positive' and said('Problem', 'wouldn\'t take a master mode') and said('Problem', 'All, Panels, Spots, Wash, Tubes, Wired, Wireless'), tostring(v))
+X.reset()
+ok, v = go(tv())
+pg = X.named('Pages', 'Starter')
 
 -- Sockets: one whose universe has nothing on it is used, one with lights on
 -- it and an input never. Universe 40 has a light of the template's on it.
@@ -336,6 +351,14 @@ check('tv: a socket with lights on its universe is never taken, nor an input', s
 check('tv: says which universes have no socket', said('Note', 'no DMX socket here for universe 5, 6') and said('Note', 'D (universe 40) carries a universe with lights on'), said('Note', 'no DMX socket'))
 check('tv: says which it set, and what was there', said('Done', 'DMX sockets: universe 3 on C (it had 30, with nothing on it), 4 on F (it had 31'), said('Done', 'DMX sockets'))
 -- The rig's own lights count: universe 7 has Spots on it, and isn't wanted on a socket.
+-- An onPC can list a dozen stations under its own name: ours is the one with
+-- our address. And a socket set to RDM sends its universe like any other.
+X.reset({ twins = 3, sockets = { 21, 22, 3, 4, 5, 6 }, rdm = { B = true, C = true } })
+ok, v = go(tv())
+local twin = M.root.DeviceConfigurations.OutputStations:Children()[1]:Children()[1]:Children()[1]
+local own = M.root.DeviceConfigurations.OutputStations:Children()[1]:Children()[4]:Children()[1]
+check('tv: our own station is found by its address among others of the same name', ok and twin.XLRA == '90' and twin.XLRB == '91' and own.XLRA == '1' and own.XLRB == '2', tostring(own.XLRA) .. ' ' .. tostring(twin.XLRA))
+check('tv: an RDM socket counts as one that sends', said('Done', 'universe 1 on A') and said('Done', '2 on B') and said('Skipped', '3 on C') and not said('Note', 'no DMX socket here'))
 X.reset({ sockets = { 7, 8, 1 } })
 ok, v = go(tv())
 check('tv: a socket on one of the rig\'s own universes is kept', ok and socket('A') == '7' and socket('B') == '8' and socket('C') == '1' and said('Note', 'no DMX socket here for universe 2, 3, 4, 5, 6'), socket('A') .. socket('B') .. socket('C'))
@@ -372,7 +395,7 @@ local r = tv()
 r.build.masters = false
 ok, v = go(r)
 pg = X.named('Pages', 'Starter')
-check('tv: masters switched off', ok and exec(201) ~= nil and exec(202) == nil and exec(101) ~= nil, v)
+check('tv: masters switched off', ok and exec(201) ~= nil and exec(202) == nil and exec(101) ~= nil and group('Wired').Mode == nil and X.named('Macros', 'Masters at Full') == nil, v)
 X.reset()
 r = tv()
 r.rows = {}
@@ -384,7 +407,47 @@ check('tv: masters run on to a second page', ok and exec(215) ~= nil and exec(21
 local second = {}
 for _, x in ipairs(pg2 and pg2:Children() or {}) do second[x.no] = x.Object end
 check('tv: the rest are on it from 201', second[201] == group('Kind 14') and second[204] == group('Wired') and second[205] == group('Wireless') and second[206] == nil)
-check('tv: says both pages', said('Done', 'on pages ' .. pg.no .. ' to ' .. pg2.no))
+check('tv: says both pages', said('Done', 'on pages ' .. pg.no .. ' and ' .. pg2.no))
+
+-- Built again on what the first build made: the pages still get names of
+-- their own, and the pages named are the ones used.
+Cmd('Store Page 5 /NoConfirmation')
+local before = #X.pool('Pages')
+r = tv({ name = 'TV Film again' })
+r.rows = {}
+for i = 1, 16 do r.rows[i] = { type = 3, label = 'More ' .. i, units = units(5000 + 100 * i + 1, 2, i <= 8 and 2 or 12, 1 + (i - 1) % 8 * 24, 12) } end
+ok, v = go(r)
+local pg3, pg4 = X.named('Pages', 'Starter 3'), X.named('Pages', 'Starter 4')
+check('tv: a second build names its pages on from the first', ok and pg3 ~= nil and pg4 ~= nil and X.named('Pages', 'Starter 2 2') == nil and #X.pool('Pages') == before + 2, tostring(v))
+check('tv: and says the pages it used, not the ones between', pg3 ~= nil and pg4 ~= nil and pg3.no == 4 and pg4.no == 6 and said('Done', 'on pages 4 and 6:'), pg3 and pg3.no)
+
+-- Bands by their whole name: two that start the same stay two.
+local function banded(names, links)
+  local unis = {}
+  for n, name in pairs(names) do unis[#unis + 1] = { n = n, name = '', link = (links or {})[n] or (name:lower():find('wireless', 1, true) and 'wireless' or 'copper'), out = 'sacn', to = n, band = name } end
+  table.sort(unis, function(a, b) return a.n < b.n end)
+  local rows = {}
+  for i, u in ipairs(unis) do rows[i] = { type = 3, label = 'Kind ' .. i, units = units(100 * i + 1, 4, u.n, 1, 12) } end
+  local made = recipe({ name = 'Bands', universes = unis, rows = rows })
+  made.build.masters = true
+  return made
+end
+X.reset()
+ok, v = go(banded({ [1] = 'Wired', [11] = 'Wireless CRMX transmitters left', [12] = 'Wireless CRMX transmitters right', [13] = 'Wireless floor' }))
+check('bands: long names that start the same get a group each', ok and members('Wireless CRMX transmitte') == '201 202 203 204' and members('Wireless CRMX transmitte 2') == '301 302 303 304'
+  and members('Wireless floor') == '401 402 403 404' and #group('Wireless').SelectionData == 12, members('Wireless CRMX transmitte'))
+check('bands: one that is all of the wired is the Wired group', #group('Wired').SelectionData == 4 and group('Wired 2') == nil)
+X.reset()
+ok, v = go(banded({ [1] = 'Wired', [7] = 'Wired sACN' }))
+check('bands: a band called Wired that is part of the wired gets its group', ok and members('Wired') == '101 102 103 104' and members('Wired sACN') == '201 202 203 204', members('Wired'))
+X.reset()
+ok, v = go(banded({ [1] = 'Wired', [11] = 'Wireless', [18] = 'Wireless B' }))
+check('bands: one called Wireless that is part of the wireless is told apart', ok and #group('Wireless').SelectionData == 8 and members('Wireless 2') == '201 202 203 204' and members('Wireless B') == '301 302 303 304', members('Wireless 2'))
+-- One universe of a wired band switched to wireless: it's still its band's.
+X.reset()
+ok, v = go(banded({ [1] = 'Wired DMX + sACN', [7] = 'Wired sACN', [8] = 'Wired sACN' }, { [8] = 'wireless' }))
+check('bands: as many lights as the wired have is not the same lights', ok and #group('Wired').SelectionData == 8 and members('Wired sACN') == '201 202 203 204 301 302 303 304'
+  and members('Wired DMX + sACN') == '101 102 103 104', members('Wired sACN'))
 
 ------------------------------------------------------------------ the two ways it runs
 

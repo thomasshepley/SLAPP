@@ -500,6 +500,10 @@ Use onPC, or a console away from a show, with a spare show loaded.
       11-17), switched off.
 - [ ] The same with a few lights in each band: the executor page should have a fader for All, each kind of light,
       Wired and Wireless. Does each fader pull its group down, and does its key select the group?
+- [ ] Masters together: All at 50 and one kind at 50. Do that kind's lights sit at about a quarter? Then run the
+      Masters at Full macro: every master should go back up.
+- [ ] Load another show, then load the built one again with Output Stations and DMX Protocols ticked in the Load
+      Show options. Are the DMX sockets and the sACN lines as the build left them?
 
 ## 7. Soak log
 

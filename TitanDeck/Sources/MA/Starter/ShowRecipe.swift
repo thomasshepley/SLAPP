@@ -94,6 +94,52 @@ struct ShowRecipe: Codable, Equatable, Identifiable {
         }
     }
 
+    /// Changes the bands, and their universes with them. A universe that's now
+    /// in another band (the first listed, where two share it) is set up that
+    /// band's way. Where a band itself was changed, only what changed about it
+    /// is changed on its universes, so a choice made for one universe stays
+    /// until the band is told otherwise.
+    mutating func setBands(_ new: [RigBand]) {
+        let old = bands
+        bands = new.map { band in
+            var band = band
+            band.first = min(max(band.first, 1), RigPlan.universeCount)
+            band.last = min(max(band.last, band.first), RigPlan.universeCount)
+            return band
+        }
+        for band in bands {
+            for number in band.range where self.band(of: number)?.id == band.id {
+                guard let index = universes.firstIndex(where: { $0.number == number }) else {
+                    universes.append(band.universe(number))
+                    continue
+                }
+                let before = old.first { $0.range.contains(number) }
+                var universe = universes[index]
+                if before?.id != band.id {
+                    universe = band.universe(number)
+                    universe.name = universes[index].name
+                    if universes[index].network == universe.network { universe.outputNumber = universes[index].outputNumber }
+                } else if let before {
+                    if before.link != band.link { universe.link = band.link }
+                    if before.output != band.output {
+                        universe.network = band.output
+                        universe.outputNumber = nil
+                    }
+                    if before.socket != band.socket { universe.onSocket = band.socket }
+                    if before.box != band.box, universe.box == before.box || universe.box.isEmpty { universe.box = band.box }
+                }
+                universes[index] = universe
+            }
+        }
+        universes.sort { $0.number < $1.number }
+    }
+
+    /// "Band 4": the first such name no band has yet.
+    var newBandName: String {
+        let taken = Set(bands.map { $0.title.lowercased() })
+        return (1...).lazy.map { "Band \($0)" }.first { !taken.contains($0.lowercased()) } ?? "Band"
+    }
+
     /// The universes a band can't have: before 1, past the last, or in another band.
     func clash(of band: RigBand) -> RigBand? {
         bands.first { $0.id != band.id && $0.first <= band.last && band.first <= $0.last }

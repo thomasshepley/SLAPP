@@ -75,11 +75,10 @@ struct StarterUniversesPage: View {
         }
         .confirmationDialog("Use the TV & Film universes?", isPresented: $confirmLayout, titleVisibility: .visible) {
             Button("Use Them") {
-                recipe.bands = RigBand.tvAndFilm
-                for band in recipe.bands { recipe.apply(band) }
+                recipe.setBands(RigBand.tvAndFilm)
             }
         } message: {
-            Text("Universes 1-6 go out of the console's DMX sockets and sACN, 7-10 on sACN, and 11-17 are wireless on sACN. Universes 1 to 17 here are changed to match. Your fixtures stay where they are.")
+            Text("Universes 1-6 go out of the console's DMX sockets and sACN, 7-10 on sACN, and 11-17 are wireless on sACN. Universes 1 to 17 here are changed to match. Your lights keep their universe, but a row that ran on into the next universe now stays inside its band, so check the fixture list afterwards.")
         }
     }
 
@@ -126,9 +125,7 @@ struct StarterUniversesPage: View {
 
     private func addBand() {
         guard let number = nextLoose else { return }
-        let band = RigBand(name: "Band \(recipe.bands.count + 1)", first: number, last: number)
-        recipe.bands.append(band)
-        recipe.apply(band)
+        recipe.setBands(recipe.bands + [RigBand(name: recipe.newBandName, first: number, last: number)])
     }
 
     private func setAll(_ output: RigUniverse.Output) {
@@ -148,22 +145,28 @@ struct StarterUniversesPage: View {
 private struct BandEditor: View {
     @Binding var recipe: ShowRecipe
     let id: UUID
+    /// What's on screen. It's put into the show on the way out, so a number
+    /// half typed never moves any universes.
+    @State private var draft: RigBand
     @Environment(\.dismiss) private var dismiss
 
+    init(recipe: Binding<ShowRecipe>, id: UUID) {
+        _recipe = recipe
+        self.id = id
+        _draft = State(initialValue: recipe.wrappedValue.bands.first { $0.id == id } ?? RigBand())
+    }
+
     /// Changing the band changes its universes with it.
-    private var band: Binding<RigBand> {
-        Binding(get: { recipe.bands.first { $0.id == id } ?? RigBand() }, set: { new in
-            guard let index = recipe.bands.firstIndex(where: { $0.id == id }) else { return }
-            var new = new
-            new.first = min(max(new.first, 1), RigPlan.universeCount)
-            new.last = min(max(new.last, new.first), RigPlan.universeCount)
-            recipe.bands[index] = new
-            if recipe.clash(of: new) == nil { recipe.apply(new) }
-        })
+    private func keep() {
+        guard let index = recipe.bands.firstIndex(where: { $0.id == id }), recipe.bands[index] != draft else { return }
+        var bands = recipe.bands
+        bands[index] = draft
+        recipe.setBands(bands)
     }
 
     var body: some View {
-        let now = band.wrappedValue
+        let now = draft
+        let band = $draft
         let plan = RigPlan(recipe)
         let inIt = plan.universes.filter { $0.band?.id == id }
         Form {
@@ -173,11 +176,13 @@ private struct BandEditor: View {
                 }
                 WholeField(title: "First universe", value: band.first, range: 1 ... RigPlan.universeCount, steps: true)
                 WholeField(title: "Last universe", value: band.last, range: 1 ... RigPlan.universeCount, steps: true)
-                if let other = recipe.clash(of: now) {
+                if now.last < now.first {
+                    IssueRow(issue: RigPlan.Issue(kind: .problem, text: "The last universe can't come before the first."))
+                } else if let other = recipe.clash(of: now) {
                     IssueRow(issue: RigPlan.Issue(kind: .problem, text: "\(other.title) already has some of these universes (\(other.span))."))
                 }
             } footer: {
-                Text("Its universes are named after it on the console, and its lights get a group of their own when that's not simply all the wired or all the wireless.")
+                Text("Its universes are named after it on the console, and its lights get a group of their own when that's not simply all the wired or all the wireless. Universes it takes in are set up its way when you go back.")
             }
             Section {
                 Picker("To the lights by", selection: band.link) {
@@ -213,7 +218,7 @@ private struct BandEditor: View {
             Section {
                 Button("Remove This Band", systemImage: "trash", role: .destructive) {
                     dismiss()
-                    recipe.bands.removeAll { $0.id == id }
+                    recipe.setBands(recipe.bands.filter { $0.id != id })
                 }
             } footer: {
                 Text("Its universes stay as they are.")
@@ -222,6 +227,7 @@ private struct BandEditor: View {
         .keyboardDone()
         .navigationTitle(now.title)
         .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { keep() }
     }
 }
 
