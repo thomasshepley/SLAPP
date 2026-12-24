@@ -14,6 +14,8 @@ final class MA3Link: ConsoleLink {
     private var sockets: [Int: NWConnection] = [:]
     private var clock: Task<Void, Never>?
     private var waiting: [Int: CheckedContinuation<Data, Error>] = [:]
+    /// The Lua being sent now, for the next to wait behind.
+    private var lastRun: Task<Void, Never>?
     /// Continuous controls (faders, encoders): only the newest value waits.
     private var latest: [String: ConsoleRequest] = [:]
     private var busy: Set<String> = []
@@ -120,8 +122,19 @@ final class MA3Link: ConsoleLink {
     }
 
     /// The same, with the answer byte for byte: a long one fetched in pieces
-    /// may be cut in the middle of a letter.
+    /// may be cut in the middle of a letter. One at a time: the console keeps
+    /// one lot of parts for this device, so two sent at once would mix.
     func runData(_ lua: String) async throws -> Data {
+        let earlier = lastRun
+        let mine = Task { () -> Result<Data, Error> in
+            await earlier?.value
+            do { return .success(try await self.sendRun(lua)) } catch { return .failure(error) }
+        }
+        lastRun = Task { _ = await mine.value }
+        return try await mine.value.get()
+    }
+
+    private func sendRun(_ lua: String) async throws -> Data {
         let steps = MA3Wire.upload(lua)
         for step in steps.dropLast() { _ = try await ask(step.op, step.body) }
         guard let last = steps.last else { return Data() }

@@ -8,8 +8,6 @@ struct ShowReaderPage: View {
     /// Runs Lua on the console and gives back its answer.
     let run: (String) async throws -> Data
     let connected: Bool
-    /// Asks the console to stop what it's doing.
-    var stop: (() async -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var show: ConsoleShow?
@@ -58,7 +56,8 @@ struct ShowReaderPage: View {
                 }
             }
         }
-        .onDisappear { reading?.cancel() }
+        // The reading tells the console itself when it's cancelled.
+        .onDisappear { halt() }
     }
 
     // MARK: Reading
@@ -132,8 +131,8 @@ struct ShowReaderPage: View {
             do {
                 let data = try await ShowReader.read(sources, run: run, progress: { if !Task.isCancelled { progress = $0 } })
                 let found = try ConsoleShow(json: data)
-                // Stopped while the last piece came: Stop has tidied up, and
-                // another reading may have begun.
+                // Stopped while the last piece came: another reading may
+                // have begun.
                 guard !Task.isCancelled else { return }
                 show = found
                 file = Self.write(found)
@@ -145,11 +144,12 @@ struct ShowReaderPage: View {
         }
     }
 
+    /// Stop, and closing the screen. Cancelling is all it takes: the reading
+    /// then ends itself on the console, and only itself, so a Showfile
+    /// Starter build that's running there is never stopped from here.
     private func halt() {
         reading?.cancel()
         reading = nil
-        guard let stop else { return }
-        Task { await stop() }
     }
 
     /// Kept ready for the share sheet.

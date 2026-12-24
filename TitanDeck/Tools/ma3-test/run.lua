@@ -60,6 +60,17 @@ check('run', k == 'ok' and v == '1', v)
 k, v = send('hi')
 check('hi says the version', v == '1 8800', v)
 
+-- two devices sending Lua at once: each runs its own
+send('put', '1 2 return ', 'abc123')
+send('put', '1 1 return "second"', 'def456')
+send('put', '2 2 "first"', 'abc123')
+k, v = send('run', '2', 'abc123')
+check('a device runs its own parts', k == 'ok' and v == 'first', v)
+k, v = send('run', '1', 'def456')
+check('and so does the other', k == 'ok' and v == 'second', v)
+k, v = send('run', '1', 'abc123')
+check('parts are used once', k == 'no' and v:find('part 1 missing'), v)
+
 -- the same message twice (Wi-Fi lost the reply) runs once
 M.ran = {}
 send('cmd', 'Go+ Sequence 1', nil, 7001)

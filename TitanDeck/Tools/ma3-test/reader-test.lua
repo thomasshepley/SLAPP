@@ -68,6 +68,36 @@ do
   line:Set('LocalUniverse', '20') line:Set('Amount', '2') line:Set('Art-NetAbsolute', '5') line:Set('Enabled', 'Yes')
 end
 
+-- What the mock doesn't count: Used is the fixtures on a universe, of a type
+-- and in a mode, as the real console has it. A long name with letters of more
+-- than one byte, a long macro and a long sequence, for the cuts.
+local long = ('\195\169'):rep(60)
+do
+  local live = ShowData().LivePatch
+  local onUniverse, ofType, inMode = {}, {}, {}
+  for _, f in ipairs(live.Stages:Children()[1].Fixtures:Children()) do
+    local u = tonumber(tostring(f._p.Patch):match('^(%d+)%.'))
+    if u then onUniverse[u] = (onUniverse[u] or 0) + 1 end
+    ofType[f._p.FixtureType] = (ofType[f._p.FixtureType] or 0) + 1
+    inMode[f._p.ModeDirect] = (inMode[f._p.ModeDirect] or 0) + 1
+  end
+  for i, u in ipairs(live.DmxUniverses:Children()) do u._p.Used = onUniverse[i] or 0 end
+  for _, t in ipairs(live.FixtureTypes:Children()) do
+    t._p.Used = ofType[t] or 0
+    for _, m in ipairs(t.DMXModes:Children()) do m._p.Used = inMode[m] or 0 end
+  end
+  local groups = DataPool().Groups:Children()
+  groups[#groups]._p.name = 'x' .. long
+  local lines = {}
+  for i = 1, 70 do lines[i] = M.obj('MacroLine', { name = 'Line ' .. i, Command = i == 1 and ('Lua "' .. ('a'):rep(999) .. long .. '"') or ('Go+ Sequence ' .. i) }) end
+  local macros = DataPool().Macros
+  macros._c[#macros._c + 1] = M.obj('Macro', { name = 'Long one', no = 900 }, lines)
+  local cues = {}
+  for i = 1, 300 do cues[i] = M.obj('Cue', { name = 'Scene ' .. i, No = tostring(i) }) end
+  local sequences = DataPool().Sequences
+  sequences._c[#sequences._c + 1] = M.obj('Sequence', { name = 'Act One', no = 901 }, cues)
+end
+
 -- Reading must not run a command, press anything or change a thing.
 local commands, queued = 0, #X.queue
 local realCmd, realIndirect = Cmd, CmdIndirect
@@ -78,9 +108,11 @@ local mt = getmetatable(M.obj('x'))
 local realSet = mt.Set
 mt.Set = function(self, k, val) sets = sets + 1 return realSet(self, k, val) end
 local notes, pauses = {}, 0
-local found
+local found, write
 ok, found = run(function()
-  return read(function() pauses = pauses + 1 coroutine.yield(0) end, function(d, of, t) notes[#notes + 1] = { d, of, t } end)
+  local t, w = read(function() pauses = pauses + 1 coroutine.yield(0) end, function(d, of, t) notes[#notes + 1] = { d, of, t } end)
+  write = w
+  return t
 end)
 Cmd, CmdIndirect, mt.Set = realCmd, realIndirect, realSet
 check('reads without failing', ok and type(found) == 'table', tostring(found))
@@ -118,6 +150,38 @@ check('sACN is not sending', found.output and found.output.sacnOn == false, foun
 local station = found.output and found.output.stations[1]
 check('the console\'s DMX sockets', station and #station.sockets >= 2 and station.sockets[1].socket == 'A' and station.sockets[1].universe == 1, station and #station.sockets)
 check('a layout', found.layouts and found.layouts.count >= 1)
+check('which data pool it read', found.pool == DataPool()._p.name and found.pool ~= nil, tostring(found.pool))
+local wired = by(found.universes, 'n', 1)
+check('how many fixtures are on a universe', wired and wired.used == 6 and uni.used == 4, wired and wired.used)
+local mega = by(found.types and found.types.list, 'name', 'MegaPointe')
+check('a type with the mode in use', mega and mega.used == 6 and #mega.modes == 1 and mega.modes[1].used == 6 and mega.modes[1].channels == 39, mega and mega.used)
+-- Cut on a whole letter: 80 bytes would end half way through one.
+local cutName
+for _, g in ipairs(found.groups.list) do if tostring(g.name):sub(1, 1) == 'x' and #g.name > 60 then cutName = g.name end end
+check('a long name is cut on a letter', cutName and #cutName == 79 and utf8.len(cutName) == 40, cutName and #cutName)
+local longOne = by(found.macros.list, 'name', 'Long one')
+check('a long macro says how many lines it has', longOne and longOne.count == 70 and #longOne.lines == 60, longOne and longOne.count)
+check('a line that was cut says so, on a letter', longOne and longOne.lines[1]:sub(-4) == ' ...' and utf8.len(longOne.lines[1]) ~= nil and #longOne.lines[1] <= 1004, longOne and #longOne.lines[1])
+local act = by(found.sequences.list, 'name', 'Act One')
+check('a long sequence says how many cues it has', act and act.cues == 300 and #act.list == 150, act and act.cues)
+local pageCount = page and page.count
+check('a page says how many executors it has', pageCount and pageCount >= #page.executors, tostring(pageCount))
+
+-- The text, written a bit at a time, is what the link's own writer gives.
+local coreD = { c = {}, op = function() end, say = function() end, drop = function() end }
+assert(load(source('core.lua'), '=core'))(coreD)
+local before, written = pauses, nil
+local okWrite, whyWrite = run(function() written = write(coreD.json) end)
+check('written in steps, the same text as in one go', okWrite and written == coreD.json(found), tostring(whyWrite))
+check('the text is whole letters', utf8.len(written or '\255') ~= nil)
+-- A clock that has stopped must not stop the pauses.
+do
+  local realClock, stuck = os.clock, 0
+  os.clock = function() return -0.001 end
+  local okStuck = run(function() return read(function() stuck = stuck + 1 coroutine.yield(0) end) end)
+  os.clock = realClock
+  check('a stopped clock still pauses', okStuck and stuck > 9, stuck)
+end
 
 -- A console that gives nothing still gets an answer, not an error.
 local keep = { DataPool = DataPool, ShowData = ShowData, Root = Root }
@@ -130,15 +194,41 @@ check('an unreadable console gives an empty answer', okEmpty and type(empty) == 
 local okStop, why = run(function() return read(function() error('Stopped.', 0) end) end)
 check('Stop gets out at the first pause', not okStop and why == 'Stopped.', tostring(why))
 
--- The live wrapper: starts a job, keeps the text, answers at once.
-local started, job
-local D = { start = function(name, fn) started = name job = fn end, json = function(t) return 'json of ' .. tostring(t.objects) end, shown = 'old' }
-local live = source('reader-live.lua'):gsub('@READER@', function() return source('reader.lua') end)
-local answer = assert(load(live, '=reader-live'))(D)
-check('the live one answers at once and forgets the last read', answer == 'started' and started == 'Show Reader' and D.shown == nil, tostring(answer))
-local okJob, result = run(function() return job(function() coroutine.yield(0) end, function() end) end)
-check('the job keeps what it read as text', okJob and tostring(D.shown):match('^json of %d+$') and tostring(result):match('^Read %d+ things%.$'), tostring(result))
-check('an older console is told to reconnect', not pcall(assert(load(live, '=reader-live')), {}))
+-- The live wrapper, on the real core.lua: a job that keeps the text for the
+-- app that asked, and puts back the job that was there.
+do
+  local D = { c = {}, op = function() end, say = function() end, drop = function() end }
+  assert(load(source('core.lua'), '=core'))(D)
+  local function live(id) return (source('reader-live.lua'):gsub('@READER@', function() return source('reader.lua') end):gsub('@ID@', id)) end
+  local function turn(times) for _ = 1, times do if not (D.job and D.job.co) then return end M.step(0.03) X.frame(0.03) end end
+  -- A build that finished, with its log.
+  D.start('Showfile Starter', function(_, _, log) log('Problem: one') return 'All done.' end)
+  M.step(0.1)
+  local built = D.job
+  check('a build to keep', built.finished and #built.log == 1)
+  D.shown = 'old'
+  check('the live one answers at once', assert(load(live('aaa'), '=reader-live'))(D) == 'started' and D.shown == nil and D.shownFor == 'aaa')
+  check('it is the job while it reads', D.job.name == 'Show Reader' and D.job.co)
+  check('one at a time', not pcall(assert(load(live('bbb'), '=reader-live')), D) and D.shownFor == 'aaa')
+  turn(200000)
+  check('the job keeps what it read as text', type(D.shown) == 'string' and D.shown:sub(1, 1) == '{' and D.shown:find('"made":"TitanDeck Show Reader 1"', 1, true), tostring(D.shownFailed))
+  check('the build is back, with its log', D.job == built and #D.job.log == 1 and D.job.result == 'All done.')
+  -- Stopped and forgotten by the app that asked: nothing is kept.
+  assert(load(live('ccc'), '=reader-live'))(D)
+  turn(2)
+  local reader = D.job
+  reader.stop = true
+  D.shown, D.shownFailed, D.shownFor = nil, nil, nil
+  turn(200000)
+  check('a stopped read keeps nothing', D.shown == nil and D.shownFailed == nil and reader.failed == nil and D.job == built, tostring(D.shown and #D.shown))
+  -- Stopped by someone else (the console's own Stop): the app is told why.
+  assert(load(live('ddd'), '=reader-live'))(D)
+  turn(2)
+  D.ops.stop()
+  turn(200000)
+  check('a read stopped from elsewhere says so', D.shown == nil and D.shownFailed == 'Stopped.' and D.job == built, tostring(D.shownFailed))
+  check('an older console is told to reconnect', not pcall(assert(load(live('eee'), '=reader-live')), {}))
+end
 
 print(passed .. ' passed, ' .. failed .. ' failed')
 os.exit(failed == 0 and 0 or 1)

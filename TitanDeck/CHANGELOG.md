@@ -12,6 +12,9 @@ with every change that goes to `main`.
 - New in the Showfile Starter: Read the Console's Show. With a grandMA3 connected, TitanDeck lists what's in the show that's open on it: the patch and the fixture types in use, universes and their names, the DMX sockets and sACN and Art-Net lines, groups and which are masters, presets by pool, sequences and cue names, macros and their lines, executor pages and layouts.
 - It only reads. No command is run on the console and nothing in the show is changed, and what's stored inside presets and cues isn't read: names, numbers and how things are set up.
 - Share what it found as a file or as plain text, to send to whoever is building a start show to match yours.
+- Long lists are cut short and say how much more there is. If the show has more than one data pool, only the one selected on the console is read, and the list says which.
+- Stop, or closing the screen, ends the read on the console too. It never stops a Showfile Starter build, and a build's result and log are still there after a read.
+- Two iPads sending to the same grandMA3 at the same moment no longer get in each other's way.
 - It's in the Shows menu and on the Starter's first screen. Tested on grandMA3 onPC, not yet on a console.
 
 ## 0.49.0 - 2026-12-23 - Showfile Starter: TV & Film universes, DMX sockets and masters

@@ -81,7 +81,7 @@ struct ShowStarterView: View {
         }
         .sheet(isPresented: $readingShow) {
             if let run {
-                ShowReaderPage(run: run, connected: connected, stop: stop)
+                ShowReaderPage(run: run, connected: connected)
             }
         }
     }

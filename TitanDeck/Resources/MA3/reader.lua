@@ -3,21 +3,33 @@
 -- selected, stored, exported or changed, and no values are read out of
 -- presets or cues: names, numbers and how things are set up.
 -- pause() lets the console breathe; note(done, of, text) says how far it is.
+-- Gives back the table, and a function that writes it as JSON text a bit at
+-- a time (given the link's own JSON writer for the plain values).
 return function(pause, note)
   pause = pause or function() end
   note = note or function() end
   local function try(f, ...) local ok, v = pcall(f, ...) if ok then return v end end
   local function kids(h) return h ~= nil and try(function() return h:Children() end) or {} end
   local function field(h, k) if h == nil then return nil end return try(function() return h[k] end) end
-  local function shown(h, k, most)
+  -- Cut on a letter, never in the middle of one: half a letter would make the
+  -- whole answer unreadable to the app.
+  local function cut(s, most)
+    if #s <= most then return s end
+    local b = s:byte(most + 1)
+    while most > 0 and b >= 128 and b < 192 do most = most - 1 b = s:byte(most + 1) end
+    return s:sub(1, most)
+  end
+  -- mark is put after a text that had to be cut, where that matters.
+  local function shown(h, k, most, mark)
     if h == nil then return nil end
     local v = try(function() return (h:Get(k, Enums.Roles.Display)) end)
     if v == nil then v = field(h, k) end
     if v == nil then return nil end
     v = tostring(v):gsub('^%s+', ''):gsub('%s+$', '')
-    if v ~= '' then return v:sub(1, most or 120) end
+    most = most or 120
+    if v ~= '' then return #v > most and cut(v, most) .. (mark or '') or v end
   end
-  local function name(h) local n = field(h, 'name') return n ~= nil and tostring(n):sub(1, 80) or nil end
+  local function name(h) local n = field(h, 'name') return n ~= nil and cut(tostring(n), 80) or nil end
   local function no(h) return tonumber(field(h, 'no')) or tonumber(field(h, 'No')) end
   local function class(h) return try(function() return h:GetClass() end) end
   local function on(h, k)
@@ -26,10 +38,16 @@ return function(pause, note)
     if plain == 'yes' or plain == 'on' then return true elseif plain == 'no' or plain == 'off' then return false end
     return v
   end
-  local seen, last = 0, os.clock()
+  -- A pause once 20 ms have gone by. A clock that has stopped (a program
+  -- left running for weeks can have one) must not stop the pauses, so then
+  -- it goes by count.
+  local seen, last, still = 0, os.clock(), 0
   local function tick()
     seen = seen + 1
-    if seen % 25 == 0 and os.clock() - last > 0.02 then pause() last = os.clock() end
+    if seen % 25 ~= 0 then return end
+    local now = os.clock()
+    still = now > last and 0 or still + 1
+    if now - last > 0.02 or still >= 8 then pause() last, still = os.clock(), 0 end
   end
   -- Up to so many of a pool, and how many there were.
   local function each(h, most, f)
@@ -49,7 +67,8 @@ return function(pause, note)
   local data = try(ShowData)
   local root = try(Root)
   local live = field(data, 'LivePatch')
-  local D = { made = 'TitanDeck Show Reader 1' }
+  -- pool is the data pool selected on the console: the only one read.
+  local D = { made = 'TitanDeck Show Reader 1', pool = pool ~= nil and name(pool) or nil }
   D.console = { version = try(Version), host = try(HostType), sub = try(HostSubType),
     show = shown(field(root, 'MANetSocket'), 'ShowFile') }
 
@@ -59,7 +78,7 @@ return function(pause, note)
     local modes = {}
     for _, m in ipairs(kids(field(t, 'DMXModes'))) do
       local used = tonumber(shown(m, 'Used')) or 0
-      if used > 0 and #modes < 12 then modes[#modes + 1] = { name = name(m), used = used, channels = tonumber(shown(m, 'TotalFootprint')) } end
+      if used > 0 and #modes < 30 then modes[#modes + 1] = { name = name(m), used = used, channels = tonumber(shown(m, 'TotalFootprint')) } end
     end
     return { name = name(t), maker = shown(t, 'Manufacturer'), short = shown(t, 'ShortName'), used = tonumber(shown(t, 'Used')), modes = modes }
   end)
@@ -142,9 +161,12 @@ return function(pause, note)
 
   say('Reading the macros')
   D.macros = each(field(pool, 'Macros'), 1000, function(m)
-    local lines = {}
-    for i, l in ipairs(kids(m)) do if i <= 40 then lines[#lines + 1] = shown(l, 'Command', 200) or '' end end
-    return { no = no(m), name = name(m), lines = lines }
+    local all, lines = kids(m), {}
+    for i, l in ipairs(all) do
+      if i > 60 then break end
+      lines[#lines + 1] = shown(l, 'Command', 1000, ' ...') or ''
+    end
+    return { no = no(m), name = name(m), count = #all, lines = lines }
   end)
 
   say('Reading the pages')
@@ -154,7 +176,7 @@ return function(pause, note)
       return { no = no(x), holds = o ~= nil and name(o) or nil, kind = o ~= nil and class(o) or nil, fader = shown(x, 'Fader'), key = shown(x, 'KeyPress'),
         width = tonumber(shown(x, 'Width')), height = tonumber(shown(x, 'Height')) }
     end)
-    return { no = no(p), name = name(p), executors = execs.list }
+    return { no = no(p), name = name(p), count = execs.count, executors = execs.list }
   end)
 
   say('Reading the layouts')
@@ -185,5 +207,27 @@ return function(pause, note)
   D.dataPools = names(field(data, 'DataPools'), 50)
   D.userProfiles = names(field(data, 'UserProfiles'), 50)
   D.objects = seen
-  return D
+
+  -- The text core.lua's JSON writer would give for the lot, a table at a
+  -- time with the same pauses: one long go over a big show would hold the
+  -- console's screens still.
+  local function write(json)
+    local function go(v)
+      if type(v) ~= 'table' then return json(v) end
+      local out = {}
+      if v[1] ~= nil or next(v) == nil then
+        for i = 1, #v do out[i] = go(v[i]) end
+        tick()
+        return '[' .. table.concat(out, ',') .. ']'
+      end
+      local keys = {}
+      for k in pairs(v) do keys[#keys + 1] = tostring(k) end
+      table.sort(keys)
+      for i, k in ipairs(keys) do out[i] = json(k) .. ':' .. go(v[k]) end
+      tick()
+      return '{' .. table.concat(out, ',') .. '}'
+    end
+    return go(D)
+  end
+  return D, write
 end

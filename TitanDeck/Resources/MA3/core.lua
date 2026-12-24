@@ -664,6 +664,26 @@ function D.rx(c, q, o, b)
   end
 end
 
+-- Lua sent in parts is kept for each device: boot.lua keeps one lot for
+-- everyone, so two devices sending at once would run each other's. Its own
+-- is only used until this file is up.
+function ops.put(c, b)
+  local i, _, s = b:match('^(%d+) (%d+) (.*)')
+  if not i then error('put what?', 0) end
+  if i == '1' or not c.parts then c.parts = {} end
+  c.parts[tonumber(i)] = s
+  return i
+end
+function ops.run(c, b)
+  local n, parts = tonumber(b) or 0, c.parts or {}
+  for i = 1, n do if not parts[i] then error('part ' .. i .. ' missing', 0) end end
+  local s = table.concat(parts, '', 1, n)
+  c.parts = nil
+  local f, e = load(s, '=TitanDeck')
+  if not f then error(e, 0) end
+  return f(D)
+end
+
 local boot = D.op
 D.boot = D.boot or boot
 D.ops = ops

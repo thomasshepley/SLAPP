@@ -498,6 +498,11 @@ Use onPC, or a console away from a show, with a spare show loaded.
 - [ ] Read the Console's Show (Shows menu in the Showfile Starter), with one of your own shows open: does it finish,
       and do the Patch, Groups, Presets and Pages lists match the show? Note how long it took and whether the
       console stuttered while it read. Share as a File should offer a .json named after the show.
+- [ ] Press Stop half way through a read, then Read It Again at once: it should start again and finish. Close the
+      screen half way through another, then start a Showfile Starter build: the console shouldn't say the Show
+      Reader is still running for more than a moment.
+- [ ] Build with the Showfile Starter, then read the show, then go back to Build: the last build's result and log
+      should still be there.
 - [ ] Showfile Starter, TV & Film with no fixtures: Build, then look in Menu, Output Configuration and Menu, DMX
       Protocols. Note which universe each DMX socket ended up on, and that there are three sACN lines (1-6, 7-10,
       11-17), switched off.

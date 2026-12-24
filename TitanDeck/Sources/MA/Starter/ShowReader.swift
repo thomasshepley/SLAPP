@@ -4,8 +4,10 @@ import Foundation
 /// Reads what's in the show that's open on the console, so it can be looked
 /// through here and shared. The reading is Resources/MA3/reader.lua, which
 /// runs no command and changes nothing; this sends it, waits for it and
-/// fetches what it found in pieces small enough for the link. Pure apart from
-/// the console it's handed, so it's tested.
+/// fetches what it found in pieces small enough for the link. Each reading
+/// has a name of its own, so two devices on one console never get, stop or
+/// forget each other's. Pure apart from the console it's handed, so it's
+/// tested.
 enum ShowReader {
     /// The two console files, from the app's bundle.
     struct Sources: Equatable {
@@ -24,11 +26,17 @@ enum ShowReader {
     /// The job's name in `ConsoleJob`, the same as in reader-live.lua.
     static let jobName = "Show Reader"
 
+    /// A name for one reading: letters and digits only, as it goes into Lua.
+    static func newID() -> String {
+        String(UUID().uuidString.filter { $0.isLetter || $0.isNumber }.prefix(12))
+    }
+
     /// To send over the live link: starts the reading and answers at once.
-    static func start(_ sources: Sources) -> String {
+    static func start(_ sources: Sources, id: String) -> String {
         sources.live.split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0 == "@READER@" ? sources.reader : String($0) }
             .joined(separator: "\n")
+            .replacingOccurrences(of: "@ID@", with: id)
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix("--") }
@@ -37,24 +45,37 @@ enum ShowReader {
 
     /// Asks how the reading is going: `busy 3 9 Reading the groups`,
     /// `failed <why>` or `ready <bytes>`.
-    static let state = """
-    local D = ...
-    local j = D.job
-    if j and j.name == 'Show Reader' then
-    if j.co then return 'busy ' .. tostring(j.done) .. ' ' .. tostring(j.of) .. ' ' .. tostring(j.text) end
-    if j.failed then return 'failed ' .. tostring(j.failed) end
-    end
-    if D.shown then return 'ready ' .. #D.shown end
-    return 'failed The console has nothing read. Try again.'
-    """
-
-    /// Bytes of what was read, counted from 0.
-    static func piece(from: Int, count: Int) -> String {
-        "local D = ... return (D.shown or ''):sub(\(from + 1), \(from + count))"
+    static func state(_ id: String) -> String {
+        """
+        local D = ...
+        if D.shownFor ~= '\(id)' then return 'failed Another TitanDeck started reading the show. Try again.' end
+        local j = D.job
+        if j and j.name == 'Show Reader' and j.co then return 'busy ' .. tostring(j.done) .. ' ' .. tostring(j.of) .. ' ' .. tostring(j.text) end
+        if D.shownFailed then return 'failed ' .. tostring(D.shownFailed) end
+        if D.shown then return 'ready ' .. #D.shown end
+        return 'failed The console has nothing read. Try again.'
+        """
     }
 
-    /// Lets the console forget it once the app has it all.
-    static let forget = "local D = ... D.shown = nil return ''"
+    /// Bytes of what was read, counted from 0. Nothing if it's no longer this
+    /// reading's.
+    static func piece(_ id: String, from: Int, count: Int) -> String {
+        "local D = ... if D.shownFor ~= '\(id)' then return '' end return (D.shown or ''):sub(\(from + 1), \(from + count))"
+    }
+
+    /// Ends this reading on the console: stops it if it's still going, and
+    /// lets the console forget what it read. Another reading, a build or any
+    /// other job is left alone.
+    static func done(_ id: String) -> String {
+        """
+        local D = ...
+        if D.shownFor ~= '\(id)' then return '' end
+        local j = D.job
+        if j and j.name == 'Show Reader' and j.co then j.stop = true end
+        D.shown, D.shownFailed, D.shownFor = nil, nil, nil
+        return ''
+        """
+    }
 
     /// Four packets a piece: few enough that one lost on the Wi-Fi is rare,
     /// and asked for again when it is.
@@ -99,19 +120,40 @@ enum ShowReader {
     /// Starts the reading, waits for it, and fetches what it found.
     /// `run` sends Lua to the console and gives back its answer, `pause` waits
     /// between looks, `now` is the time, and `progress` is told how far it is.
+    /// However it ends once it has started (fetched, failed, given up on, or
+    /// cancelled by Stop or by closing the screen), the console is told, so
+    /// nothing is left reading or kept there.
     /// On the main actor like the screen that asks, so it can be told directly.
     @MainActor
     static func read(_ sources: Sources,
+                     id: String = newID(),
                      run: (String) async throws -> Data,
                      pause: (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
                      now: () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
                      progress: (Progress) -> Void = { _ in }) async throws -> Data {
-        _ = try await run(start(sources))
+        // Refused (something else is running there): nothing of ours to end.
+        _ = try await run(start(sources, id: id))
+        do {
+            let data = try await fetch(id, run: run, pause: pause, now: now, progress: progress)
+            _ = try? await run(done(id))
+            return data
+        } catch {
+            _ = try? await run(done(id))
+            throw error
+        }
+    }
+
+    @MainActor
+    private static func fetch(_ id: String,
+                              run: (String) async throws -> Data,
+                              pause: (TimeInterval) async throws -> Void,
+                              now: () -> TimeInterval,
+                              progress: (Progress) -> Void) async throws -> Data {
         let began = now()
         var bytes = 0
         while bytes == 0 {
             try Task.checkCancellation()
-            let answer = try await run(state)
+            let answer = try await run(state(id))
             switch State(String(decoding: answer, as: UTF8.self)) {
             case let .busy(done, of, text):
                 progress(.reading(done: done, of: of, text: text))
@@ -128,14 +170,14 @@ enum ShowReader {
         while data.count < bytes {
             try Task.checkCancellation()
             progress(.fetching(have: data.count, of: bytes))
-            let part = try await run(piece(from: data.count, count: min(pieceSize, bytes - data.count)))
+            let part = try await run(piece(id, from: data.count, count: min(pieceSize, bytes - data.count)))
             // Another reading started, or the console restarted the link.
             if part.isEmpty { throw Failure("The console lost what it had read. Try again.") }
             data.append(part)
         }
         guard data.count == bytes else { throw Failure("What came back from the console doesn't add up. Try again.") }
+        try Task.checkCancellation()
         progress(.fetching(have: bytes, of: bytes))
-        _ = try? await run(forget)
         return data
     }
 }
@@ -161,6 +203,9 @@ struct ConsoleShow: Equatable {
     var json: Data
 
     init(json: Data) throws {
+        // A name the console holds with a broken letter in it mustn't cost the
+        // whole reading: the broken letter is replaced, here and in the file.
+        let json = Data(String(decoding: json, as: UTF8.self).utf8)
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else {
             throw ShowReader.Failure("What came back from the console couldn't be read. Try again.")
         }
@@ -278,7 +323,8 @@ struct ConsoleShow: Equatable {
             guard let done = run else { return }
             let range = done.first == done.last ? "\(done.first)" : "\(done.first)-\(done.last)"
             let name = done.name.isEmpty ? "" : " \(done.name)"
-            lines.append("\(range)\(name): \(done.used > 0 ? "\(count(done.used, "channel")) in use" : "nothing on \(done.first == done.last ? "it" : "them")")")
+            let on = done.first == done.last ? "it" : "them"
+            lines.append("\(range)\(name): \(done.used > 0 ? "\(count(done.used, "fixture")) on \(on)" : "nothing on \(on)")")
         }
         for universe in all {
             guard let n = number(universe["n"]) else { continue }
@@ -341,7 +387,8 @@ struct ConsoleShow: Equatable {
             return titled(group) + lights + (isMaster ? ", \(mode) master\(level)" : "")
         }
         return Section(title: "Groups", symbol: "square.grid.2x2.fill",
-                       summary: count(all.count, "group") + (masters > 0 ? ", \(masters) set up as masters" : ""), lines: lines + more(all))
+                       summary: count(all.count, "group") + (masters == 1 ? ", 1 set up as a master" : masters > 1 ? ", \(masters) set up as masters" : ""),
+                       lines: lines + more(all))
     }
 
     private static func presets(_ root: [String: Any]) -> Section {
@@ -363,11 +410,15 @@ struct ConsoleShow: Equatable {
         let all = pool(root["sequences"])
         var cues = 0
         let lines = all.rows.map { sequence -> String in
-            // The console's own two, before the first real cue.
-            let own = rows(sequence["list"]).filter { !["OffCue", "CueZero"].contains(text($0["name"]) ?? "") }
-            cues += own.count
+            // The console's own two, before the first real cue. A long
+            // sequence is only listed in part: the console says how many
+            // there really are.
+            let listed = rows(sequence["list"])
+            let own = listed.filter { !["OffCue", "CueZero"].contains(text($0["name"]) ?? "") }
+            let total = max(number(sequence["cues"]) ?? 0, listed.count) - (listed.count - own.count)
+            cues += total
             let names = own.compactMap { text($0["name"]) }
-            return titled(sequence) + ": " + count(own.count, "cue") + (names.isEmpty ? "" : " (\(names.prefix(12).joined(separator: ", "))\(names.count > 12 ? ", ..." : ""))")
+            return titled(sequence) + ": " + count(total, "cue") + (names.isEmpty ? "" : " (\(names.prefix(12).joined(separator: ", "))\(total > min(names.count, 12) ? ", ..." : ""))")
         }
         return Section(title: "Sequences", symbol: "list.number",
                        summary: "\(count(all.count, "sequence")), \(count(cues, "cue"))", lines: lines + more(all))
@@ -376,8 +427,11 @@ struct ConsoleShow: Equatable {
     private static func macros(_ root: [String: Any]) -> Section {
         let all = pool(root["macros"])
         let lines = all.rows.map { macro -> String in
-            let commands = (macro["lines"] as? [Any] ?? []).compactMap { $0 as? String }.filter { !$0.isEmpty }
+            let listed = macro["lines"] as? [Any] ?? []
+            let commands = listed.compactMap { $0 as? String }.filter { !$0.isEmpty }
+            let left = max((number(macro["count"]) ?? 0) - listed.count, 0)
             return titled(macro) + (commands.isEmpty ? "" : ": " + commands.joined(separator: " ; "))
+                + (left > 0 ? ", and \(count(left, "more line"))" : "")
         }
         return Section(title: "Macros", symbol: "command", summary: count(all.count, "macro"), lines: lines + more(all))
     }
@@ -386,19 +440,23 @@ struct ConsoleShow: Equatable {
         let all = pool(root["pages"])
         var lines: [String] = []
         var executors = 0
+        var pages = 0
         for page in all.rows {
             let list = rows(page["executors"])
             guard !list.isEmpty else { continue }
-            executors += list.count
-            lines.append("Page \(titled(page)): \(count(list.count, "executor"))")
+            let amount = max(number(page["count"]) ?? 0, list.count)
+            executors += amount
+            pages += 1
+            lines.append("Page \(titled(page)): \(count(amount, "executor"))")
             for executor in list {
                 let what = [text(executor["kind"]), text(executor["holds"])].compactMap { $0 }.joined(separator: " ")
                 let how = [text(executor["fader"]).map { "fader \($0)" }, text(executor["key"]).map { "key \($0)" }].compactMap { $0 }.joined(separator: ", ")
                 lines.append("  \(number(executor["no"]) ?? 0) \(what.isEmpty ? "empty" : what)" + (how.isEmpty ? "" : " (\(how))"))
             }
+            if amount > list.count { lines.append("  and \(amount - list.count) more") }
         }
         return Section(title: "Pages", symbol: "slider.horizontal.3",
-                       summary: "\(count(executors, "executor")) on \(count(lines.count - executors, "page"))", lines: lines)
+                       summary: "\(count(executors, "executor")) on \(count(pages, "page"))", lines: lines)
     }
 
     private static func layouts(_ root: [String: Any]) -> Section {
@@ -421,7 +479,13 @@ struct ConsoleShow: Equatable {
             guard all.count > 0 else { continue }
             kinds += 1
             let names = all.rows.compactMap { text($0["name"]) }
-            lines.append("\(title) (\(all.count)): " + names.prefix(40).joined(separator: ", ") + (all.count > min(names.count, 40) ? ", ..." : ""))
+            var line = "\(title) (\(all.count)): " + names.prefix(40).joined(separator: ", ") + (all.count > min(names.count, 40) ? ", ..." : "")
+            // Groups, presets, sequences and the like live in a data pool, and
+            // only the one selected on the console is read.
+            if key == "dataPools", all.count > 1 {
+                line += ". Only \(text(root["pool"]) ?? "one") was read: the one selected on the console"
+            }
+            lines.append(line)
         }
         return Section(title: "The rest", symbol: "tray.full.fill", summary: "\(count(kinds, "other pool")) with something in", lines: lines)
     }
