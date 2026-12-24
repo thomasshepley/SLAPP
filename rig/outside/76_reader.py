@@ -45,7 +45,7 @@ def build(td, file, secs=300):
 
 
 
-STATE_LUA = "local D = ...\nif D.shownFor ~= '%s' then return 'failed Another TitanDeck started reading the show. Try again.' end\nlocal j = D.job\nif j and j.name == 'Show Reader' and j.co then return 'busy ' .. tostring(j.done) .. ' ' .. tostring(j.of) .. ' ' .. tostring(j.text) end\nif D.shownFailed then return 'failed ' .. tostring(D.shownFailed) end\nif D.shown then return 'ready ' .. #D.shown end\nreturn 'failed The console has nothing read. Try again.'"
+STATE_LUA = "local D = ...\nif D.shownFor and D.shownFor ~= '%s' then return 'failed Another TitanDeck started reading the show. Try again.' end\nif not D.shownFor then return 'failed The console has nothing read. Try again.' end\nD.shownAt = (D.so and D.so.gettime or os.time)()\nlocal j = D.job\nif j and j.name == 'Show Reader' and j.co then return 'busy ' .. tostring(j.done) .. ' ' .. tostring(j.of) .. ' ' .. tostring(j.text) end\nif D.shownFailed then return 'failed ' .. tostring(D.shownFailed) end\nif D.shown then return 'ready ' .. #D.shown end\nreturn 'failed The console has nothing read. Try again.'"
 PIECE = "local D = ... if D.shownFor ~= '%s' then return '' end return (D.shown or ''):sub(%d, %d)"
 DONE = "local D = ...\nif D.shownFor ~= '%s' then return '' end\nlocal j = D.job\nif j and j.name == 'Show Reader' and j.co then j.stop = true end\nD.shown, D.shownFailed, D.shownFor = nil, nil, nil\nreturn ''"
 JOB = "local D = ... local j = D.job return j and (tostring(j.name) .. ' | running ' .. tostring(j.co ~= nil) .. ' | ' .. tostring(j.result or j.failed) .. ' | log ' .. #j.log) or 'no job'"
@@ -183,6 +183,9 @@ while time.time() < t0 + 30:
     time.sleep(0.2)
 print("## stopped from elsewhere:", r, "job:", td.run(JOB, 10))
 print("  done ->", td.run(DONE % rid, 10), "kept:", td.run(KEPT, 10))
+
+# Parts sent out of order, the first last (as a lost packet sent again would be), through core's own put.
+print("## parts out of order:", td.send("put", '2 3 "kept"'), td.send("put", '3 3  .. "!"'), td.send("put", "1 3 return "), td.send("run", "3"))
 
 # Twice in a row, and one started while the last is still kept.
 d2 = read(td, "again")
