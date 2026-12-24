@@ -7,6 +7,13 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.50.0 - 2026-12-24 - Read the console's show
+
+- New in the Showfile Starter: Read the Console's Show. With a grandMA3 connected, TitanDeck lists what's in the show that's open on it: the patch and the fixture types in use, universes and their names, the DMX sockets and sACN and Art-Net lines, groups and which are masters, presets by pool, sequences and cue names, macros and their lines, executor pages and layouts.
+- It only reads. No command is run on the console and nothing in the show is changed, and what's stored inside presets and cues isn't read: names, numbers and how things are set up.
+- Share what it found as a file or as plain text, to send to whoever is building a start show to match yours.
+- It's in the Shows menu and on the Starter's first screen. Tested on grandMA3 onPC, not yet on a console.
+
 ## 0.49.0 - 2026-12-23 - Showfile Starter: TV & Film universes, DMX sockets and masters
 
 - New default for the Showfile Starter: TV & Film. Universes 1-6 are wired and go out of the console's own DMX sockets and on sACN, 7-10 are wired on sACN, and 11-17 are wireless (CRMX) on sACN.

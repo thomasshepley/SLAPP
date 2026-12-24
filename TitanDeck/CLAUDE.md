@@ -37,6 +37,11 @@ briefly when they come up, and keep it conversational.
 - **Found on the real onPC 2.5.1.1** (Windows): it runs Lua 5.5 (CI has 5.4: a loop variable can't be assigned to). A
   plain `socket.udp()` opens an IPv6 port there and never hears the app, so boot.lua uses `udp4()`. An OSC command of
   2000 bytes runs, one of 4000 silently doesn't. The mock has the first two quirks; keep adding them as they're found.
+- **Show Reader** (`MA/Starter/ShowReader.swift`, `Resources/MA3/reader.lua`): lists what's in the show open on the
+  console, to look through and share. reader.lua only reads: no `Cmd`, no `Set`, nothing selected or stored, and
+  `reader-test.lua` fails if it does. It runs as a long job (`D.start`), keeps its answer as JSON text in `D.shown`,
+  and the app fetches that in 4400-byte pieces with `MA3Link.runData` (bytes, since a piece can end mid-letter).
+  `ConsoleShow` reads the answer loosely: `D.json` writes an empty table as `[]`, whatever it was meant to be.
 - **Showfile Starter** (`MA/Starter/`, `Resources/MA3/starter.lua`): the app plans the rig (`RigPlan`), writes a recipe
   into starter-live.lua (over the link) or starter-plugin.lua (USB stick), and the console builds it as a long job
   (`D.start`, in a Timer of its own: a command after a pause in a coroutine we made

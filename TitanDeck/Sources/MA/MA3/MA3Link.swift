@@ -116,10 +116,16 @@ final class MA3Link: ConsoleLink {
 
     /// Runs Lua on the console (the Showfile Starter) and returns what it answered.
     func run(_ lua: String) async throws -> String {
+        String(decoding: try await runData(lua), as: UTF8.self)
+    }
+
+    /// The same, with the answer byte for byte: a long one fetched in pieces
+    /// may be cut in the middle of a letter.
+    func runData(_ lua: String) async throws -> Data {
         let steps = MA3Wire.upload(lua)
         for step in steps.dropLast() { _ = try await ask(step.op, step.body) }
-        guard let last = steps.last else { return "" }
-        return String(decoding: try await ask(last.op, last.body, timeout: 15), as: UTF8.self)
+        guard let last = steps.last else { return Data() }
+        return try await ask(last.op, last.body, timeout: 15)
     }
 
     /// Presses one of the buttons of the question on the console's screen.
