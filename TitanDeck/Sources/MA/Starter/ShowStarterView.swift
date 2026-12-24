@@ -75,8 +75,11 @@ struct ShowStarterView: View {
         }
     }
 
+    /// Reads the show it was made for, whichever is selected by the time it's
+    /// asked: a screen on its way out still saves into its own show.
     private var recipe: Binding<ShowRecipe> {
-        Binding(get: { store.selected ?? ShowRecipe() }, set: { store.selected = $0 })
+        let id = store.selectedID
+        return Binding(get: { store.recipes.first { $0.id == id } ?? ShowRecipe() }, set: { store.selected = $0 })
     }
 
     // MARK: Pages
@@ -149,7 +152,8 @@ struct ShowStarterView: View {
         case .universes:
             let used = plan.universes.filter { $0.fixtures > 0 }
             let wireless = used.filter { $0.settings.link == .wireless }.count
-            return "\(used.count) in use" + (wireless > 0 ? ", \(wireless) wireless" : "")
+            let inUse = "\(used.count) in use" + (wireless > 0 ? ", \(wireless) wireless" : "")
+            return recipe.bands.isEmpty || !recipe.parts.output ? inUse : "\(StarterLua.setUp(plan)) set up, \(inUse)"
         case .parts: return "Groups, presets, effects"
         case .build:
             if job?.name == StarterLua.jobName, job?.running == true { return "Building..." }
@@ -194,10 +198,14 @@ private struct NewShowButtons: View {
     let store: ShowRecipeStore
 
     var body: some View {
+        let usual = StarterExample.usual
+        Button(usual.title, systemImage: usual.symbol) { store.add(usual.recipe(from: CompanionLibrary.shared)) }
         Button("Empty", systemImage: "doc") { store.add(ShowRecipe()) }
-        ForEach(StarterExample.allCases) { example in
-            Button(example.title, systemImage: example.symbol) {
-                store.add(example.recipe(from: CompanionLibrary.shared))
+        Section("With lights in") {
+            ForEach(StarterExample.allCases.filter { $0 != usual }) { example in
+                Button(example.title, systemImage: example.symbol) {
+                    store.add(example.recipe(from: CompanionLibrary.shared))
+                }
             }
         }
     }
@@ -216,7 +224,7 @@ private struct StarterWelcome: View {
                         ToolIcon(symbol: "wand.and.stars", tint: .orange, size: 52)
                         Text("Start a grandMA3 show with the boring part done")
                             .font(.title2.weight(.semibold))
-                        Text("List your fixtures and universes. The console takes your own template show, patches it all, builds groups, presets, effects, bitmaps, sequences and a layout, and saves it under a new name.")
+                        Text("List your fixtures and universes. The console takes your own template show, sets up the universes, patches it all, builds groups, masters, presets, effects, bitmaps, sequences and a layout, and saves it under a new name.")
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 6)
@@ -224,9 +232,13 @@ private struct StarterWelcome: View {
                         Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                 }
+                let usual = StarterExample.usual
                 Section("Start from") {
-                    start("An empty list", "Add your own fixtures", "doc") { ShowRecipe() }
-                    ForEach(StarterExample.allCases) { example in
+                    start(usual.title, usual.detail, usual.symbol) { usual.recipe(from: CompanionLibrary.shared) }
+                    start("An empty list", "No universes laid out. Add your own fixtures", "doc") { ShowRecipe() }
+                }
+                Section("Or one with lights in, to see what it makes") {
+                    ForEach(StarterExample.allCases.filter { $0 != usual }) { example in
                         start(example.title, example.detail, example.symbol) { example.recipe(from: CompanionLibrary.shared) }
                     }
                 }

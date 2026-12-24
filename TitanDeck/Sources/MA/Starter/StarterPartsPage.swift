@@ -21,7 +21,7 @@ struct StarterShowPage: View {
                      : "grandMA3 takes up to \(ShowRecipe.longestName) characters and leaves some out, such as full stops and commas.")
             }
             Section {
-                Label("Open your own template show on the console before you build. Everything in it stays: this adds to a copy with the new name.", systemImage: "doc.on.doc")
+                Label("Open your own template show on the console before you build. Everything in it stays: this adds to a copy with the new name. Only a DMX socket with no lights on its universe is ever pointed somewhere new.", systemImage: "doc.on.doc")
             } header: {
                 Text("Your template")
             }
@@ -55,7 +55,7 @@ struct StarterPartsPage: View {
             Section {
                 part("Each kind of light", "Spots, Wash, Tubes...", $recipe.parts.groupsByKind)
                 part("All of them", "", $recipe.parts.groupOfAll)
-                part("Each universe", "And all on wireless", $recipe.parts.groupsByUniverse)
+                part("Each universe", "And the wired, the wireless, and each band", $recipe.parts.groupsByUniverse)
                 if parts.groupsByKind || parts.groupOfAll {
                     part("Odd and even", "", $recipe.parts.oddEven)
                     part("Left and right", "", $recipe.parts.halves)
@@ -79,12 +79,20 @@ struct StarterPartsPage: View {
             } footer: {
                 if parts.bitmaps { Text("Bitmaps haven't been tried on a real console yet. Check them before you rely on them.") }
             }
-            Section("To run it with") {
+            Section {
                 part("Sequences", "A main cue list and one for each effect", $recipe.parts.sequences)
                 part("Macros", "Rig check, all effects off, a colour picker", $recipe.parts.macros)
                 part("Layouts", "The rig as it hangs, and a busking page", $recipe.parts.layouts)
-                part("Executor page", "Faders for each kind of light, keys for effects", $recipe.parts.page)
-                part("DMX output", "sACN and Art-Net lines for each universe", $recipe.parts.output)
+                part("Executor page", "The main sequence on a fader, keys for effects", $recipe.parts.page)
+                if parts.page { part("Masters", "A fader for All, each kind of light, Wired and Wireless", $recipe.parts.masters) }
+                part("DMX output", "The console's DMX sockets, and sACN and Art-Net lines", $recipe.parts.output)
+            } header: {
+                Text("To run it with")
+            } footer: {
+                if parts.page && parts.masters {
+                    Text("A master's key selects its group, and its fader holds that group's level down. A light under two masters takes both. Any that don't fit on the page carry on to a second one."
+                         + (parts.macros ? " A Masters at Full macro puts every group master in the show back up, your own included." : ""))
+                }
             }
             if !parts.needs.isEmpty {
                 Section("Worth a look") {

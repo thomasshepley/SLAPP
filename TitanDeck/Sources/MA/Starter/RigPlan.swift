@@ -34,6 +34,8 @@ struct RigPlan: Equatable {
         /// The recipe's settings, or what it'll be given if it isn't in there yet.
         var settings: RigUniverse
         var isNew: Bool
+        /// The band it's in, if the show has bands.
+        var band: RigBand?
         /// Channels used, and lights on it.
         var channels: Int
         var fixtures: Int
@@ -56,7 +58,9 @@ struct RigPlan: Equatable {
 
     var problems: [Issue] { issues.filter { $0.kind == .problem } }
     var advice: [Issue] { issues.filter { $0.kind == .advice } }
-    var isReady: Bool { problems.isEmpty && rows.contains { !$0.units.isEmpty } }
+    /// No lights yet, only universes to set up on the console.
+    var isOnlyUniverses = false
+    var isReady: Bool { problems.isEmpty && (rows.contains { !$0.units.isEmpty } || isOnlyUniverses) }
 
     static let universeCount = 1024
 
@@ -84,15 +88,24 @@ struct RigPlan: Equatable {
             taken[universe] = slots
         }
 
-        /// The universe a row runs on to when one's full: the next one along
-        /// that reaches the lights the same way, or a new one.
+        /// The universe a row runs on to when one's full. In a band: the next
+        /// one in it, and never past its end. Otherwise the next one along
+        /// that reaches the lights the same way and is in no band, or a new one.
         func next(after number: Int) -> Int? {
+            if let band = recipe.band(of: number) {
+                guard number < band.range.upperBound else { return nil }
+                if settings(number + 1) == nil { made[number + 1] = band.universe(number + 1) }
+                return number + 1
+            }
             let link = settings(number)?.link ?? .copper
             var candidate = number + 1
             while candidate <= Self.universeCount {
+                if recipe.band(of: candidate) != nil {
+                    candidate += 1
+                    continue
+                }
                 guard let there = settings(candidate) else {
-                    let like = settings(number)
-                    made[candidate] = RigUniverse(number: candidate, link: link, output: like?.output ?? .sacn)
+                    made[candidate] = RigUniverse(number: candidate, like: settings(number))
                     return candidate
                 }
                 if there.link == link { return candidate }
@@ -114,7 +127,9 @@ struct RigPlan: Equatable {
                 problem(Self.whyUnsound(row), row: row.id)
                 continue
             }
-            if settings(row.universe) == nil { made[row.universe] = RigUniverse(number: row.universe) }
+            if settings(row.universe) == nil {
+                made[row.universe] = recipe.band(of: row.universe)?.universe(row.universe) ?? RigUniverse(number: row.universe)
+            }
             var universe = row.universe
             var cursor = row.address ?? 1
             var units: [Unit] = []
@@ -135,7 +150,11 @@ struct RigPlan: Equatable {
                             break
                         }
                         guard let after = next(after: universe) else {
-                            problem("\(row.title) runs out of universes.", row: row.id)
+                            if let band = recipe.band(of: universe) {
+                                problem("\(row.title) don't all fit in \(band.title) (universe\(band.count > 1 ? "s" : "") \(band.span)): \(row.count - index) of \(row.count) are left over.", row: row.id, universe: universe)
+                            } else {
+                                problem("\(row.title) runs out of universes.", row: row.id)
+                            }
                             break
                         }
                         universe = after
@@ -159,12 +178,18 @@ struct RigPlan: Equatable {
         // How each universe is used.
         var lights: [Int: Int] = [:]
         for unit in rows.flatMap(\.units) { lights[unit.universe, default: 0] += 1 }
-        let numbers = Set(recipe.universes.map(\.number)).union(taken.keys)
+        // A band's universes are all there, used or not.
+        let inBands = recipe.bands.flatMap { Array($0.range) }.filter { $0 <= Self.universeCount }
+        let numbers = Set(recipe.universes.map(\.number)).union(taken.keys).union(inBands)
         universes = numbers.sorted().map { number in
-            UniverseUse(number: number, settings: settings(number) ?? RigUniverse(number: number),
-                        isNew: recipe.universe(number) == nil,
-                        channels: taken[number]?.filter { $0 }.count ?? 0, fixtures: lights[number] ?? 0)
+            let band = recipe.band(of: number)
+            return UniverseUse(number: number, settings: settings(number) ?? band?.universe(number) ?? RigUniverse(number: number),
+                               isNew: recipe.universe(number) == nil, band: band,
+                               channels: taken[number]?.filter { $0 }.count ?? 0, fixtures: lights[number] ?? 0)
         }
+        // Only a band's universes are set up with nothing on them.
+        isOnlyUniverses = recipe.rows.isEmpty && recipe.parts.output && universes.contains { $0.band != nil && !$0.settings.isLeftAlone }
+        found += Self.bandClashes(recipe)
         var said = Set<String>()
         issues = (found + Self.outputClashes(universes) + Self.advise(recipe, rows: rows, universes: universes))
             .filter { said.insert($0.text).inserted }
@@ -208,6 +233,24 @@ struct RigPlan: Equatable {
         return out
     }
 
+    private static func bandClashes(_ recipe: ShowRecipe) -> [Issue] {
+        var out: [Issue] = []
+        for (i, band) in recipe.bands.enumerated() {
+            if band.first < 1 || band.last > universeCount || band.last < band.first {
+                out.append(Issue(kind: .problem, text: "\(band.title): universes go from 1 to \(universeCount), first to last."))
+            }
+            for other in recipe.bands[(i + 1)...] where band.first <= other.last && other.first <= band.last {
+                let first = max(band.first, other.first), last = min(band.last, other.last)
+                out.append(Issue(kind: .problem, text: "\(band.title) and \(other.title) share universe\(first == last ? " \(first)" : "s \(first)-\(last)")."))
+            }
+            // The console tells them apart by name.
+            if recipe.bands[(i + 1)...].contains(where: { $0.title.lowercased() == band.title.lowercased() }) {
+                out.append(Issue(kind: .problem, text: "Two bands are called \(band.title). Give each its own name, as the console tells them apart by it."))
+            }
+        }
+        return out
+    }
+
     private static func outputClashes(_ universes: [UniverseUse]) -> [Issue] {
         var out: [Issue] = []
         var seen: [String: Int] = [:]
@@ -234,12 +277,12 @@ struct RigPlan: Equatable {
         }
 
         for use in universes where use.settings.link == .copper && use.fixtures > 32 {
-            say("Universe \(use.number) has \(use.fixtures) lights on copper. One DMX line takes 32 at most, so split it.", universe: use.number)
+            say("Universe \(use.number) has \(use.fixtures) wired lights. One DMX line takes 32 at most, so split it or use a splitter.", universe: use.number)
         }
 
         let wireless = universes.filter { $0.settings.link == .wireless && $0.fixtures > 0 }
         for use in wireless {
-            if use.settings.output == .none {
+            if use.settings.isLeftAlone {
                 say("Universe \(use.number) is wireless, but nothing's set to feed its transmitter.", universe: use.number)
             }
             if use.fraction > 0.9 {
@@ -247,7 +290,7 @@ struct RigPlan: Equatable {
             }
         }
         if wireless.count > 4 {
-            say("\(wireless.count) wireless universes fill a lot of the 2.4 GHz band. Put the show's Wi-Fi on 5 GHz, and think about running some of them on copper.")
+            say("\(wireless.count) wireless universes in use fill a lot of the 2.4 GHz band. Keep the show's Wi-Fi on 5 GHz.")
         }
         for (row, plan) in zip(recipe.rows, rows) where row.channels > 100 && row.count > 1 {
             if let unit = plan.units.first, universes.first(where: { $0.number == unit.universe })?.settings.link == .wireless {
@@ -264,6 +307,12 @@ struct RigPlan: Equatable {
         }
         if recipe.rows.contains(where: { $0.firstID <= 8 }) && recipe.parts.patch {
             say("Shows made from grandMA3's own start show already use fixture IDs 1 to 8. The console checks before it starts, but 101 and up is safer.")
+        }
+        // The console's own sockets come in a fixed number, and it uses the
+        // free ones in order.
+        let sockets = universes.filter { $0.settings.onSocket }
+        if sockets.count > 8 {
+            say("\(sockets.count) universes are set to come out of the console's own DMX sockets. No console has that many, so the last ones will be left for you to plug into a node.")
         }
         if recipe.sendsDMX && recipe.parts.output && universes.contains(where: { $0.settings.output.isNetwork }) {
             say("Sending DMX is on, so the console starts sending to the network it's on as soon as the show's built.")

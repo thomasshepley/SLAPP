@@ -26,7 +26,12 @@ struct StarterBuildPage: View {
     /// Why it can't be built yet.
     private var blocker: String? {
         if Self.sources == nil { return "This copy of TitanDeck is missing its console code. Reinstall it." }
-        if recipe.rows.isEmpty { return "Add some fixtures first." }
+        if recipe.rows.isEmpty, !plan.isOnlyUniverses {
+            if recipe.bands.isEmpty { return "Add some fixtures first." }
+            return recipe.parts.output
+                ? "Add some fixtures first, or give a band a network output or the console's DMX sockets on the Universes page to set up the universes on their own."
+                : "Add some fixtures first, or switch on DMX output in What to build to set up the universes on their own."
+        }
         if recipe.consoleName.isEmpty { return "Give the show a name first." }
         if recipe.parts.isEmpty { return "Everything's switched off in What to build." }
         if !plan.isReady { return "Put right what's in red first." }
@@ -37,10 +42,11 @@ struct StarterBuildPage: View {
         Form {
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
-                    let used = plan.universes.filter { $0.fixtures > 0 }
+                    // The universes the console is told about: used ones, and a band's.
+                    let used = StarterLua.sent(plan)
                     StatTile(title: "Lights", value: "\(recipe.fixtureCount)", symbol: "lightbulb.fill", tint: .yellow)
                     StatTile(title: "Channels", value: "\(used.reduce(0) { $0 + $1.channels })", symbol: "slider.vertical.3", tint: .purple)
-                    StatTile(title: "Copper", value: "\(used.filter { $0.settings.link == .copper }.count)", symbol: RigUniverse.Link.copper.symbol, tint: .blue)
+                    StatTile(title: "Wired", value: "\(used.filter { $0.settings.link == .copper }.count)", symbol: RigUniverse.Link.copper.symbol, tint: .blue)
                     StatTile(title: "Wireless", value: "\(used.filter { $0.settings.link == .wireless }.count)", symbol: RigUniverse.Link.wireless.symbol, tint: .cyan)
                 }
                 .listRowInsets(EdgeInsets())
@@ -60,7 +66,9 @@ struct StarterBuildPage: View {
         .confirmationDialog("Build \(recipe.consoleName)?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Build") { start() }
         } message: {
-            Text("The show open on the console is saved as \(recipe.consoleName), then \(recipe.fixtureCount) lights and the rest are added to that. The console's busy while it works, so don't use this on one that's running a show.")
+            Text(recipe.rows.isEmpty
+                 ? "The show open on the console is saved as \(recipe.consoleName), then \(StarterLua.setUp(plan)) of its universes \(StarterLua.setUp(plan) == 1 ? "is" : "are") set up on that. There are no fixtures in the list yet, so nothing's patched. The console's busy while it works, so don't use this on one that's running a show."
+                 : "The show open on the console is saved as \(recipe.consoleName), then \(recipe.fixtureCount) lights and the rest are added to that. The console's busy while it works, so don't use this on one that's running a show.")
         }
     }
 
@@ -102,7 +110,7 @@ struct StarterBuildPage: View {
                 } else if !connected {
                     Text("Connect to a grandMA3 in the Console tab, or take it across on a USB stick below.")
                 }
-                Text("New, and not yet proven on a real console. Try it on onPC or away from a show first. Your template is saved to a new show before anything's added, and nothing in it is overwritten.")
+                Text("New, and not yet proven on a real console. Try it on onPC or away from a show first. Your template is saved to a new show before anything's added, and nothing in it is overwritten. The one thing that's moved is a DMX socket on the console whose universe has no lights on it: it can be given one of yours.")
             }
         }
     }

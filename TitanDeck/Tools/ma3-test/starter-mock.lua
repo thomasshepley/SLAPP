@@ -22,6 +22,8 @@ X.ignores = {}
 local plainSet = mt.Set
 function mt:Set(k, v)
   if X.ignores[k] then return end
+  -- A console that hasn't got a master mode leaves the group as it was.
+  if k == 'Mode' and X.noModes and X.noModes[v] then return end
   if self._p.onSet and self._p.onSet[k] then return self._p.onSet[k](self, v) end
   plainSet(self, k, type(v) == 'number' and tostring(v) or v)
 end
@@ -82,6 +84,7 @@ function X.reset(o)
   X.normal = { sel = { 'the operator\'s own selection' }, prog = { mine = true } }
   X.modal, X.shows, X.saves, X.unsaved = nil, { 'template.show', 'old tour.show' }, {}, true
   X.output, X.stage = {}, o.stage or 'Stage 1'
+  X.noModes = o.noModes
   local types = obj('FixtureTypes', { name = 'FixtureTypes' }, {})
   for i, n in ipairs(o.types or { 'Dimmer', 'MegaPointe' }) do local t = X.make[n]() t._p.no = i types._c[i] = t end
   local fixtures = obj('Fixtures', { name = 'Fixtures' }, {})
@@ -93,7 +96,7 @@ function X.reset(o)
     fixtures._c[#fixtures._c + 1] = fixture(f.id, f.name or 'Old', kid(t, 'DMXModes')._c[f.mode or 1], t, f.at)
   end
   local unis = {}
-  for i = 1, 16 do unis[i] = obj('DmxUniverse', { no = i, name = 'Universe ' .. i, Granted = 'Yes' }) end
+  for i = 1, 32 do unis[i] = obj('DmxUniverse', { no = i, name = (o.universeNames or {})[i] or ('DmxUniverse ' .. i), Granted = 'Yes' }) end
   M.data._c = {
     obj('Patch', { name = 'LivePatch' }, { obj('Stages', { name = 'Stages' }, { obj('Stage', { name = X.stage, no = 1 }, { fixtures }) }), types, obj('U', { name = 'DmxUniverses' }, unis) }),
     obj('Patch', { name = 'Patch' }, {}),
@@ -119,7 +122,40 @@ function X.reset(o)
       return e
     end
   end
-  M.root = obj('Root', { MANetSocket = obj('Net', { ShowFile = 'Template' }) }, { obj('DC', { name = 'DeviceConfigurations' }, { obj('DP', { name = 'DMXProtocols' }, {
+  -- The console's own DMX sockets, as onPC 2.5.1.1 has them: a station under
+  -- Output Configuration with XLRA, XLRB... (the universe) and ModeA... A
+  -- socket always carries a universe: none isn't taken, 0 becomes 1, and one
+  -- it hasn't got takes nothing. The network calls our own station Local.
+  -- o.sockets is what each carries ('in' for an input, on universe 3);
+  -- o.stations = false hides them.
+  local carried = o.sockets or { 1, 2, 3, 4, 5, 6 }
+  local cfg = { name = 'OutputConfiguration 1', XLRPortCount = tostring(#carried), Type = 'grandMA3 light' }
+  cfg.onSet = {}
+  for i = 1, 8 do
+    local letter = string.char(64 + i)
+    local c = carried[i]
+    cfg['XLR' .. letter] = c == 'in' and '3' or c and tostring(c) or ''
+    cfg['Mode' .. letter] = i > #carried and '' or (c == 'in' and 'In' or (o.rdm or {})[letter] and 'RDM' or 'Out')
+    cfg.onSet['XLR' .. letter] = function(self, v)
+      v = tonumber(v)
+      if i > #carried or not v or (o.stuck or {})[letter] then return end
+      self._p['XLR' .. letter] = tostring(math.floor(math.max(1, math.min(1024, v))))
+    end
+  end
+  local station = obj('OutputStation', { name = 'desk', IP = '192.168.1.10' }, { obj('OutputConfiguration', cfg) })
+  local stations = obj('OutputStations', { name = 'OutputStations' }, {
+    obj('OutputStationCollect', { name = 'Console' }, o.stations == false and {} or { station }), obj('OutputStationCollect', { name = 'onPC' }, {}) })
+  -- o.twins: other stations under our name, listed before ours, as an onPC has.
+  if o.twins and o.stations ~= false then
+    local ours = stations._c[1]._c
+    for i = 1, o.twins do
+      table.insert(ours, 1, obj('OutputStation', { name = 'desk', IP = '10.0.0.' .. i }, { obj('OutputConfiguration', { name = 'OutputConfiguration 1', XLRPortCount = '2', XLRA = '90', XLRB = '91', ModeA = 'Out', ModeB = 'Out' }) }))
+    end
+  end
+  local net = obj('Net', { ShowFile = 'Template' }, { obj('HostTypes', { name = 'HostTypes' }, {
+    obj('NetworkStations', { name = 'Console' }, { obj('NetworkStation', { name = 'desk', IP = '192.168.1.10', Location = 'Local' }),
+      obj('NetworkStation', { name = 'other', IP = '192.168.1.11', Location = 'Remote' }) }) }) })
+  M.root = obj('Root', { MANetSocket = net }, { obj('DC', { name = 'DeviceConfigurations' }, { stations, obj('DP', { name = 'DMXProtocols' }, {
     obj('ArtNet', { name = 'ArtNet', Out = 'No' }, { obj('C', { name = 'ArtNetDataCollect', append = entry('ArtNetData', 'Art-NetAbsolute') }) }),
     obj('sACN', { name = 'sACN', Out = 'No' }, { obj('C', { name = 'sACNDataCollect', append = entry('sACNData', 'sACNUniverse') }) }) }) }) })
   X.dest = nil
@@ -402,7 +438,10 @@ local grammar = {
     e = tonumber(e)
     if not page or not o or not (e % 100 >= 1 and e % 100 <= 90) then return 'Illegal object' end
     assert(not byNo(page, e), 'an executor would be replaced')
-    page._c[#page._c + 1] = obj('Executor', { no = e, Object = o, KeyPress = 'Go+', Fader = 'Master' })
+    -- What onPC gives each: a group's key selects it, and nothing has a fader yet.
+    page._c[#page._c + 1] = obj('Executor', { no = e, Object = o, KeyPress = ref:find('^Group') and 'SelectFixtures' or 'Go+', Fader = '' })
+    -- A group with no master mode is given the show's preference: Positive.
+    if ref:find('^Group') and (o._p.Mode or 'None') == 'None' then o._p.Mode = 'Positive' end
   end },
   { '^ChangeDestination "ShowData"%."Patch"$', function()
     if #copy()._c > 0 then return end

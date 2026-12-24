@@ -12,7 +12,7 @@ return function()
   local from = Root().MANetSocket:Get('ShowFile')
   local to = recipe.name and recipe.name ~= '' and ('A new show called ' .. recipe.name .. ' is saved first, so ' .. tostring(from) .. ' stays as it is.')
     or ('It goes into this show, ' .. tostring(from) .. '.')
-  local go = MessageBox({ title = 'TitanDeck Showfile Starter', message = summary .. '\n\n' .. to .. '\n\nNothing you have is overwritten.',
+  local go = MessageBox({ title = 'TitanDeck Showfile Starter', message = summary .. '\n\n' .. to .. '\n\nNothing in your show is overwritten. A DMX socket on the console whose universe has no lights on it may be given one of these universes.',
     commands = { { value = 1, name = 'Build' }, { value = 0, name = 'Cancel' } } })
   if not go or not go.success or go.result ~= 1 then return end
   -- The question has to be off the screen before the starter looks for one.
