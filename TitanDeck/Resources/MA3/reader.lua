@@ -20,7 +20,12 @@ return function(pause, note)
   local function name(h) local n = field(h, 'name') return n ~= nil and tostring(n):sub(1, 80) or nil end
   local function no(h) return tonumber(field(h, 'no')) or tonumber(field(h, 'No')) end
   local function class(h) return try(function() return h:GetClass() end) end
-  local function on(h, k) local v = shown(h, k) if v == 'Yes' then return true elseif v == 'No' then return false end return v end
+  local function on(h, k)
+    local v = shown(h, k)
+    local plain = v and v:lower()
+    if plain == 'yes' or plain == 'on' then return true elseif plain == 'no' or plain == 'off' then return false end
+    return v
+  end
   local seen, last = 0, os.clock()
   local function tick()
     seen = seen + 1
@@ -102,14 +107,13 @@ return function(pause, note)
       end
     end
   end
-  for _, p in ipairs({ { 'sACN', 'sACNDataCollect', 'sACNUniverse' }, { 'Art-Net', 'ArtNetDataCollect', 'ArtNetUniverse' } }) do
-    local node = field(field(dc, 'DMXProtocols'), p[1])
-    if p[1] == 'Art-Net' then node = node or field(field(dc, 'DMXProtocols'), 'ArtNet') or field(field(dc, 'DMXProtocols'), 'Art-Net') end
-    if node ~= nil then out[p[1] == 'sACN' and 'sacnOn' or 'artnetOn'] = on(node, 'Out') end
-    for _, l in ipairs(kids(field(node, p[2]))) do
+  for _, p in ipairs({ { 'sACN', 'sACN', 'sACNDataCollect', 'sACNUniverse', 'sacnOn' }, { 'Art-Net', 'ArtNet', 'ArtNetDataCollect', 'Art-NetAbsolute', 'artnetOn' } }) do
+    local node = field(field(dc, 'DMXProtocols'), p[2])
+    if node ~= nil then out[p[5]] = on(node, 'Out') end
+    for _, l in ipairs(kids(field(node, p[3]))) do
       if #out.lines < 300 then
         out.lines[#out.lines + 1] = { kind = p[1], name = name(l), from = tonumber(shown(l, 'LocalUniverse')), amount = tonumber(shown(l, 'Amount')),
-          to = shown(l, p[3]), mode = shown(l, 'Mode'), on = on(l, 'Enabled'), priority = tonumber(shown(l, 'Priority')) }
+          to = shown(l, p[4]), mode = shown(l, 'Mode'), on = on(l, 'Enabled'), priority = tonumber(shown(l, 'Priority')) }
       end
     end
   end

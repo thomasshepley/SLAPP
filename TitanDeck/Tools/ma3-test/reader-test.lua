@@ -62,6 +62,12 @@ local ok, v = run(function()
 end)
 check('the show to read was built', ok, tostring(v))
 
+-- An Art-Net line of the show's own, to be read with the rest.
+do
+  local line = M.root.DeviceConfigurations.DMXProtocols.ArtNet.ArtNetDataCollect:Append()
+  line:Set('LocalUniverse', '20') line:Set('Amount', '2') line:Set('Art-NetAbsolute', '5') line:Set('Enabled', 'Yes')
+end
+
 -- Reading must not run a command, press anything or change a thing.
 local commands, queued = 0, #X.queue
 local realCmd, realIndirect = Cmd, CmdIndirect
@@ -106,6 +112,8 @@ local page = by(found.pages and found.pages.list, 'name', 'Starter')
 local master = page and by(page.executors, 'holds', 'All 2')
 check('the masters on their page', master and master.kind == 'Group' and master.key == 'SelectFixtures' and master.no == 202, master and master.kind)
 check('the sACN lines', #(found.output and found.output.lines or {}) >= 2 and found.output.lines[1].kind == 'sACN', found.output and #found.output.lines)
+local art = by(found.output and found.output.lines, 'kind', 'Art-Net')
+check('an Art-Net line and where it goes', art and art.from == 20 and art.amount == 2 and tostring(art.to) == '5' and art.on == true and found.output.artnetOn == false, art and tostring(art.to))
 check('sACN is not sending', found.output and found.output.sacnOn == false, found.output and tostring(found.output.sacnOn))
 local station = found.output and found.output.stations[1]
 check('the console\'s DMX sockets', station and #station.sockets >= 2 and station.sockets[1].socket == 'A' and station.sockets[1].universe == 1, station and #station.sockets)
