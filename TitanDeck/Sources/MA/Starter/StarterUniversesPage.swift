@@ -307,7 +307,7 @@ private struct UniverseEditor: View {
                     switch settings.network {
                     case .sacn: Text("A multicast sACN line is added for it.")
                     case .artnet: Text("Art-Net counts from 0, so universe 1 is usually Art-Net 0. In brackets: net, sub-net, universe. It's sent as broadcast.")
-                    default: if !settings.onSocket { Text(recipe.band(of: number) == nil ? "Nothing's changed for this universe." : "No output is set up for this universe. It's still named after its band.") }
+                    default: if !settings.onSocket { Text(recipe.band(of: number) == nil ? "Nothing's changed for this universe." : "No output is set up for this universe. The console still names it: after its band, unless it has a name of its own.") }
                     }
                 }
             }

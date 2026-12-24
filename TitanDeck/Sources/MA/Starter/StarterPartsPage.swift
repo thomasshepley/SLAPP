@@ -90,7 +90,7 @@ struct StarterPartsPage: View {
                 Text("To run it with")
             } footer: {
                 if parts.page && parts.masters {
-                    Text("A master's key selects its group, and its fader holds that group's level down. A light under two masters takes both. More than fourteen carry on to a second page."
+                    Text("A master's key selects its group, and its fader holds that group's level down. A light under two masters takes both. Any that don't fit on the page carry on to a second one."
                          + (parts.macros ? " A Masters at Full macro puts every group master in the show back up, your own included." : ""))
                 }
             }

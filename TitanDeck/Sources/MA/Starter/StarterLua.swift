@@ -57,7 +57,7 @@ enum StarterLua {
         let numbers = plan.universes.filter { $0.fixtures > 0 }.map { String($0.number) }
         let place = numbers.isEmpty ? "" : " on universe\(numbers.count > 1 ? "s" : "") \(numbers.joined(separator: ", "))"
         if lights.isEmpty, plan.isOnlyUniverses {
-            let count = sent(plan).count
+            let count = setUp(plan)
             return "No fixtures yet: \(count) universe\(count == 1 ? "" : "s") set up."
         }
         return (lights.isEmpty ? "No fixtures" : lights) + place + "."
@@ -67,6 +67,12 @@ enum StarterLua {
     /// every universe of a band, lights or not.
     static func sent(_ plan: RigPlan) -> [RigPlan.UniverseUse] {
         plan.universes.filter { $0.fixtures > 0 || $0.band != nil }
+    }
+
+    /// How many of those get an output: a DMX socket or a network line. The
+    /// rest of a band's are only named.
+    static func setUp(_ plan: RigPlan) -> Int {
+        sent(plan).filter { !$0.settings.isLeftAlone }.count
     }
 
     // MARK: The recipe as starter.lua reads it

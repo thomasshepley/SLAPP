@@ -153,7 +153,7 @@ struct ShowStarterView: View {
             let used = plan.universes.filter { $0.fixtures > 0 }
             let wireless = used.filter { $0.settings.link == .wireless }.count
             let inUse = "\(used.count) in use" + (wireless > 0 ? ", \(wireless) wireless" : "")
-            return recipe.bands.isEmpty ? inUse : "\(StarterLua.sent(plan).count) set up, \(inUse)"
+            return recipe.bands.isEmpty || !recipe.parts.output ? inUse : "\(StarterLua.setUp(plan)) set up, \(inUse)"
         case .parts: return "Groups, presets, effects"
         case .build:
             if job?.name == StarterLua.jobName, job?.running == true { return "Building..." }

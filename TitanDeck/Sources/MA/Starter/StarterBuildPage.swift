@@ -67,7 +67,7 @@ struct StarterBuildPage: View {
             Button("Build") { start() }
         } message: {
             Text(recipe.rows.isEmpty
-                 ? "The show open on the console is saved as \(recipe.consoleName), then its \(StarterLua.sent(plan).count) universes are set up on that. There are no fixtures in the list yet, so nothing's patched. The console's busy while it works, so don't use this on one that's running a show."
+                 ? "The show open on the console is saved as \(recipe.consoleName), then \(StarterLua.setUp(plan)) of its universes \(StarterLua.setUp(plan) == 1 ? "is" : "are") set up on that. There are no fixtures in the list yet, so nothing's patched. The console's busy while it works, so don't use this on one that's running a show."
                  : "The show open on the console is saved as \(recipe.consoleName), then \(recipe.fixtureCount) lights and the rest are added to that. The console's busy while it works, so don't use this on one that's running a show.")
         }
     }

@@ -119,8 +119,11 @@ struct ShowRecipe: Codable, Equatable, Identifiable {
                     universe = band.universe(number)
                     universe.name = universes[index].name
                     // A box typed for this universe stays; the old band's own goes.
+                    // One on a universe that was in no band may be what a band
+                    // left behind, so it only stays if it reaches the lights
+                    // the way this band does.
                     let own = universes[index].box
-                    if !own.isEmpty, own != before?.box { universe.box = own }
+                    if !own.isEmpty, own != before?.box, before != nil || universes[index].link == band.link { universe.box = own }
                     if universes[index].network == universe.network { universe.outputNumber = universes[index].outputNumber }
                 } else if let before {
                     if before.link != band.link { universe.link = band.link }

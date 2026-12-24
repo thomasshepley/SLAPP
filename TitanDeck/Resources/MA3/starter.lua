@@ -1899,7 +1899,7 @@ local function output()
     if whySockets == 'Stopped.' then error(whySockets, 0) end
     bad('The console\'s DMX sockets: ' .. tostring(whySockets) .. '.')
   end
-  local used = {}
+  local used, sending = {}, false
   for _, r in ipairs(runs) do
     local P = protocols[r.out]
     local ok, why = pcall(function()
@@ -1917,7 +1917,13 @@ local function output()
         end
       end
       local what = r.band ~= '' and ' (' .. r.band .. ')' or ''
-      if r.there then skip(P.said .. ' for universe ' .. spanText(r.from, r.from + r.count - 1) .. what .. ' was set up already.') used[r.out] = true return end
+      if r.there then
+        skip(P.said .. ' for universe ' .. spanText(r.from, r.from + r.count - 1) .. what .. ' was set up already.')
+        used[r.out] = true
+        -- The show's own line, on, with the protocol on: it's going out now.
+        if yes(r.there, 'Enabled') and yes(node, 'Out') then sending = true end
+        return
+      end
       local e = all:Append()
       if e == nil then halt('the console wouldn\'t add a line to its ' .. P.said .. ' settings') end
       put(e, 'Enabled', 'No')
@@ -1942,7 +1948,10 @@ local function output()
       if yes(node, 'Out') then done(protocols[k].said .. ' output is on.') else bad(protocols[k].said .. ' output didn\'t switch on. Do it in Menu, DMX Protocols.') end
     end
   end
-  if next(used) and not O.live then log('Note: nothing is being sent over the network yet. When you\'re on the show network, enable the lines and Output in Menu, DMX Protocols.') end
+  if next(used) and not O.live then
+    if sending then log('Note: the network lines this show already had are still sending. Any new ones are switched off: enable them in Menu, DMX Protocols.')
+    else log('Note: nothing is being sent over the network yet. When you\'re on the show network, enable the lines and Output in Menu, DMX Protocols.') end
+  end
   -- A plain Load Show brings the show and leaves the console's outputs as they are.
   if next(used) or #wired > 0 then log('Note: on another console, tick Output Stations and DMX Protocols when you load this show, or its DMX sockets and network lines stay as that console has them.') end
   -- A console only sends the universes its hardware has parameters for.

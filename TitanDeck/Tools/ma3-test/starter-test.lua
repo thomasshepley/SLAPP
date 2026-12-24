@@ -390,6 +390,23 @@ end
 X.reset()
 ok, v = go(tv({ build = (function() local b = tv().build b.groups = { types = false, all = false, oddEven = true, halves = true, thirds = true, universes = true } return b end)() }))
 check('tv: Wired and Wireless masters alone still get Masters at Full', ok and group('Wired').Mode == 'Scaling' and X.named('Macros', 'Masters at Full') ~= nil, tostring(v))
+-- The template's own line, on and going out: the build mustn't say nothing is.
+X.reset()
+do
+  local own = M.root.DeviceConfigurations.DMXProtocols.sACN
+  local l = own.sACNDataCollect:Append()
+  l:Set('LocalUniverse', '1') l:Set('Amount', '17') l:Set('sACNUniverse', '1') l:Set('Enabled', 'Yes')
+  own:Set('Out', 'Yes')
+  ok, v = go(tv({ rows = {}, types = {} }))
+  check('tv: a line the show already sends on is said to be sending', ok and said('Note', 'already had are still sending') and not said('Note', 'nothing is being sent') and #own.sACNDataCollect:Children() == 1 and own.Out == 'Yes', tostring(v))
+  -- The same line with the protocol off: nothing is going out.
+  X.reset()
+  own = M.root.DeviceConfigurations.DMXProtocols.sACN
+  l = own.sACNDataCollect:Append()
+  l:Set('LocalUniverse', '1') l:Set('Amount', '17') l:Set('sACNUniverse', '1') l:Set('Enabled', 'Yes')
+  ok, v = go(tv({ rows = {}, types = {} }))
+  check('tv: with the protocol off it says nothing is sent', ok and said('Note', 'nothing is being sent over the network yet') and not said('Note', 'still sending'), tostring(v))
+end
 X.reset({ sockets = { 7, 8, 1 } })
 ok, v = go(tv())
 check('tv: a socket on one of the rig\'s own universes is kept', ok and socket('A') == '7' and socket('B') == '8' and socket('C') == '1' and said('Note', 'no DMX socket here for universe 2, 3, 4, 5, 6'), socket('A') .. socket('B') .. socket('C'))

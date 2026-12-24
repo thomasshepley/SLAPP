@@ -273,6 +273,56 @@ final class StarterTests: XCTestCase {
         XCTAssertEqual(made.universe(8)?.outputTitle, "Art-Net 7 (0:0:7)")
     }
 
+    func testABoxABandLeftBehindDoesNotFollowIntoAnotherKindOfBand() {
+        // Shrink the wireless band, then stretch the wired one over what it left: either order ends the same.
+        var made = ShowRecipe(name: "Edges")
+        made.setBands(RigBand.tvAndFilm)
+        var bands = made.bands
+        bands[2].first = 13
+        made.setBands(bands)
+        XCTAssertNil(made.band(of: 11))
+        XCTAssertEqual(made.universe(11)?.box, "CRMX transmitter", "left as it was when its band went")
+        bands[1].last = 12
+        made.setBands(bands)
+        XCTAssertEqual(made.band(of: 11)?.name, "Wired sACN")
+        XCTAssertEqual(made.universe(11)?.link, .copper)
+        XCTAssertEqual(made.universe(11)?.box, "")
+        XCTAssertEqual(made.universe(12)?.box, "")
+        // The band gone altogether, then another stretched over its universes.
+        var other = ShowRecipe(name: "Gone")
+        other.setBands(RigBand.tvAndFilm)
+        var two = Array(other.bands.prefix(2))
+        other.setBands(two)
+        two[1].last = 17
+        other.setBands(two)
+        XCTAssertEqual(other.universe(17)?.box, "")
+        XCTAssertEqual(other.universe(17)?.link, .copper)
+        // Back into a band of its own kind, what was on it stays.
+        var back = ShowRecipe(name: "Back")
+        back.setBands(RigBand.tvAndFilm)
+        var three = back.bands
+        three[2].first = 13
+        back.setBands(three)
+        three[2].box = "TX rack"
+        three[2].first = 11
+        back.setBands(three)
+        XCTAssertEqual(back.universe(11)?.box, "CRMX transmitter")
+        XCTAssertEqual(back.universe(13)?.box, "TX rack")
+    }
+
+    func testOnlyUniversesWithAnOutputCountAsSetUp() {
+        var made = tvAndFilm()
+        XCTAssertEqual(StarterLua.setUp(RigPlan(made)), 17)
+        // No network anywhere: the first band still has the console's sockets, the rest are only named.
+        var bands = made.bands
+        for index in bands.indices { bands[index].output = .none }
+        made.setBands(bands)
+        let plan = RigPlan(made)
+        XCTAssertEqual(StarterLua.sent(plan).count, 17, "all of them still go to the console, to be named")
+        XCTAssertEqual(StarterLua.setUp(plan), 6)
+        XCTAssertEqual(StarterLua.summary(made), "No fixtures yet: 6 universes set up.")
+    }
+
     func testBandsAreKeptInsideTheUniversesThereAre() {
         var made = ShowRecipe(name: "Edges")
         made.setBands([RigBand(name: "Odd", first: 0, last: -3), RigBand(name: "Far", first: 1020, last: 4000)])
