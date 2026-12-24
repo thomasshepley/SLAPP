@@ -122,9 +122,11 @@ enum ShowReader {
     /// Starts the reading, waits for it, and fetches what it found.
     /// `run` sends Lua to the console and gives back its answer, `pause` waits
     /// between looks, `now` is the time, and `progress` is told how far it is.
-    /// However it ends once it has started (fetched, failed, given up on, or
-    /// cancelled by Stop or by closing the screen), the console is told, so
-    /// nothing is left reading or kept there.
+    /// However it ends (fetched, failed, given up on, or cancelled by Stop or
+    /// by closing the screen), the console is told, so nothing is left
+    /// reading or kept there. Where it can't be told (the link has gone),
+    /// the reading ends itself once nobody has looked at it for a while:
+    /// see reader-live.lua.
     /// On the main actor like the screen that asks, so it can be told directly.
     @MainActor
     static func read(_ sources: Sources,
