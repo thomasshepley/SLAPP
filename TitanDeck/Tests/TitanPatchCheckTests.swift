@@ -168,7 +168,7 @@ final class TitanPatchCheckTests: XCTestCase {
         let same = [Patched(user: 8, line: 2, address: 5), Patched(user: 7, line: 2, address: 5)]
         XCTAssertEqual(TitanPatchCheck(planned: [], patched: same).clashes, TitanPatchCheck(planned: [], patched: same.reversed()).clashes)
         XCTAssertEqual(TitanPatchCheck(planned: [], patched: same).clashes.count, 1)
-        XCTAssertFalse(check.clashes.contains { $0.contains("may be parked") }, "the page says a parked fixture may not be in the list")
+        XCTAssertTrue(check.clashes.allSatisfy { $0.hasSuffix("so one of them may be parked, the list may be out of date, or a channel count TitanDeck Host has for them may be wrong. Look in Patch View.") })
     }
 
     func testTwoRowsWithOneNumberGoByWhereTitanHasIt() {
@@ -211,7 +211,7 @@ final class TitanPatchCheckTests: XCTestCase {
         XCTAssertEqual(check.shiftNote?.hasPrefix("Every light that is at another address or on another DMX line is out by the same amount:"), true)
         // An extra on a planned light's channels: its hint says only what's true of it.
         XCTAssertEqual(TitanPatchCheck.Kind.extra.hint, "These aren't counted against the match.")
-        XCTAssertEqual(TitanPatchCheck.Kind.missing.hint?.contains("another user number"), true)
+        XCTAssertEqual(TitanPatchCheck.Kind.missing.hint?.contains("another user number (it would be listed under On Titan, not in the plan)"), true)
     }
 
     func testANumberUsedTwiceCountsOnce() {

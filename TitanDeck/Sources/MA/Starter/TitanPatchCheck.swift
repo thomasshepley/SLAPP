@@ -70,7 +70,7 @@ struct TitanPatchCheck: Equatable {
         /// What to do about it on Titan, or what it means. Titan's words are from its manual.
         var hint: String? {
             switch self {
-            case .missing: "Not patched yet, patched somewhere else under another user number (look under On Titan, not in the plan), or perhaps parked: Titan takes a parked fixture off the DMX output, and it may not be in the list. Patch View on Titan can show parked fixtures."
+            case .missing: "Not patched yet, patched somewhere else under another user number (it would be listed under On Titan, not in the plan), or perhaps parked: Titan takes a parked fixture off the DMX output, and it may not be in the list. Patch View on Titan can show parked fixtures."
             case .line, .address: "To move one on Titan: Patch, Repatch Fixtures, the fixture's Select button, then Address or DMX Line, type it, and Enter."
             case .channels: "Another channel count usually means another mode was patched."
             case .number: "To renumber on Titan: press Set Legend, select the fixtures, then User Number, and type the first number. The rest count up from it."
@@ -202,7 +202,7 @@ struct TitanPatchCheck: Equatable {
             let end = second.address + max(second.channels ?? 1, 1) - 1
             defer { if reach == nil || reach?.fixture.line != second.line || end > (reach?.end ?? 0) { reach = (second, end) } }
             guard let (first, last) = reach, first.line == second.line, first.user != second.user, second.address <= last else { continue }
-            out.append("Titan's \(first.user) and \(second.user) look to share channels at \(place(second.line, second.address)). Titan parks a fixture when another is patched over it, so the list may be out of date, or the channel count TitanDeck Host has for one of them wrong. Look in Patch View.")
+            out.append("Titan's \(first.user) and \(second.user) look to share channels at \(place(second.line, second.address)). Titan parks a fixture when another is patched over it, so one of them may be parked, the list may be out of date, or a channel count TitanDeck Host has for them may be wrong. Look in Patch View.")
         }
         return out
     }

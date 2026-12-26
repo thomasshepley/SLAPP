@@ -132,19 +132,28 @@ enum TitanSheet {
 
     /// The lines the plan puts on XLR, in the order they get an XLR output:
     /// the ones with lights first, then the ones this hardware outputs.
-    private static func onXLR(_ hardware: Hardware?, _ lines: [Line]) -> [Line] {
-        let out = hardware.map { output($0, lines.map(\.number)) }
+    private static func onXLR(_ hardware: Hardware?, _ lines: [Line], moves: Bool = true) -> [Line] {
+        let out = Set(leftOut(hardware, lines))
         func rank(_ line: Line) -> (Int, Int, Int) {
-            (line.fixtures > 0 ? 0 : 1, out?.contains(line.number) ?? true ? 0 : 1, line.number)
+            moves ? (line.fixtures > 0 ? 0 : 1, out.contains(line.number) ? 1 : 0, line.number) : (0, 0, line.number)
         }
         return lines.filter { $0.settings.onSocket }.sorted { rank($0) < rank($1) }
     }
 
+    /// The empty lines above a new show's that Titan won't add: lines with lights get their place first.
+    private static func leftOut(_ hardware: Hardware?, _ lines: [Line]) -> [Int] {
+        let limit = hardware?.systemLimit ?? mostLines
+        let lit = lines.filter { $0.fixtures > 0 }.map(\.number)
+        let room = max(0, limit - Set(1 ... newShowLines).union(lit).count)
+        return Array(lines.filter { $0.number > newShowLines && $0.fixtures == 0 }.map(\.number).sorted().dropFirst(room))
+    }
+
     /// More lines on XLR than it has XLR outputs.
-    static func xlrNote(_ hardware: Hardware, lines: [Line]) -> String? {
-        let wanted = onXLR(hardware, lines)
+    static func xlrNote(_ hardware: Hardware, lines: [Line], moves: Bool = true) -> String? {
+        let wanted = onXLR(hardware, lines, moves: moves)
         guard wanted.count > hardware.xlr else { return nil }
-        let over = wanted.dropFirst(hardware.xlr).sorted { $0.number < $1.number }
+        let out = moves ? Set(leftOut(hardware, lines)) : []
+        let over = (wanted.dropFirst(hardware.xlr) + wanted.prefix(hardware.xlr).filter { out.contains($0.number) }).sorted { $0.number < $1.number }
         let numbers = over.map(\.number)
         let bare = over.filter { !$0.settings.output.isNetwork }.map(\.number)
         let one = numbers.count == 1
@@ -159,25 +168,25 @@ enum TitanSheet {
 
     /// What one piece of hardware can't do with the plan. None: by the
     /// manual's figures it outputs the lot.
-    static func notes(_ hardware: Hardware, lines: [Line]) -> [String] {
-        [limitNote(hardware, lines: lines), processingNote(hardware, lines: lines), xlrNote(hardware, lines: lines)].compactMap { $0 }
+    static func notes(_ hardware: Hardware, lines: [Line], moves: Bool = true) -> [String] {
+        [limitNote(hardware, lines: lines), processingNote(hardware, lines: lines), xlrNote(hardware, lines: lines, moves: moves)].compactMap { $0 }
     }
 
     /// The hardware part of the sheet: the one chosen, or which kinds of
     /// hardware would come up short.
-    static func hardwareNotes(_ lines: [Line], hardware: Hardware?) -> [String] {
+    static func hardwareNotes(_ lines: [Line], hardware: Hardware?, moves: Bool = true) -> [String] {
         guard !lines.isEmpty else { return [] }
         let numbers = lines.map(\.number).sorted()
         let lit = lines.filter { $0.fixtures > 0 }.map(\.number).sorted()
         let xlr = lines.filter { $0.settings.onSocket }.count
         var out = ["The plan sets up \(numbers.count) DMX line\(numbers.count == 1 ? "" : "s") (\(spans(numbers)))"
             + (xlr == 0 ? "" : numbers.count == 1 ? ", on XLR" : ", \(xlr) of them on XLR") + "."
-            + (lit.isEmpty ? " No lights are on them yet." : " Lights are on \(named(lit)).")]
+            + (lit.isEmpty ? " No lights are on \(numbers.count == 1 ? "it" : "them") yet." : " Lights are on \(named(lit)).")]
         if numbers.count > mostLines {
             out.append("Titan controls \(mostLines) DMX lines at most, and this plan sets up \(numbers.count).")
         }
         if let hardware {
-            let notes = notes(hardware, lines: lines)
+            let notes = notes(hardware, lines: lines, moves: moves)
             let limit = hardware.systemLimit
             let has = "\(limit) DMX line\(limit == 1 ? "" : "s") and \(hardware.xlr == 0 ? "no" : "\(hardware.xlr)") XLR output\(hardware.xlr == 1 ? "" : "s")"
             return out + (notes.isEmpty ? ["\(hardware.title): \(has) by Avolites' manual, enough for all of it."] : notes)
@@ -189,7 +198,7 @@ enum TitanSheet {
         let short = [
             list(limitNote) { $0.systemLimit }.map { "Output fewer DMX lines than it may need: \($0)" },
             list(processingNote) { $0.onboard ?? 0 }.map { "Process fewer lines themselves than a new show with this plan has, so Avolites' manual says to add a TNP: \($0)" },
-            list(xlrNote) { $0.xlr }.map { "Have fewer XLR outputs than the \(xlr) the plan uses: \($0)" },
+            list({ xlrNote($0, lines: $1) }) { $0.xlr }.map { "Have fewer XLR outputs than the \(xlr) the plan uses: \($0)" },
         ].compactMap { $0 }
         return out + (short.isEmpty
             ? ["By the figures in Avolites' manual, every Titan in TitanDeck's list outputs all of it."]
@@ -480,8 +489,8 @@ enum TitanSheet {
     /// Why there's no sheet to make yet.
     static func blocker(_ recipe: ShowRecipe, _ plan: RigPlan) -> String? {
         if lines(plan).isEmpty { return "Add some fixtures first." }
-        if !recipe.parts.output, plan.rows.allSatisfy(\.units.isEmpty) { return "Add some fixtures first." }
         if !plan.problems.isEmpty { return "Put right what's in red on the Build page first." }
+        if !recipe.parts.output, plan.rows.allSatisfy(\.units.isEmpty) { return "Add some fixtures first." }
         return nil
     }
 
@@ -516,7 +525,7 @@ enum TitanSheet {
             sections.append(Section(title: "\(index + 1). \(title)", steps: steps))
         }
 
-        add(nil, "Will Titan output it?", hardwareNotes(lines, hardware: hardware).map { Step(text: $0) })
+        add(nil, "Will Titan output it?", hardwareNotes(lines, hardware: hardware, moves: parts.output).map { Step(text: $0) })
 
         add(.start, "Start the show", [
             Step(text: "Disk, New Show, OK. Titan gives you the option to keep the DMX settings it has now" + (parts.output ? ": this sheet starts from a new show's own." : ".") + " Exit leaves the Disk menu."),
@@ -541,7 +550,7 @@ enum TitanSheet {
                 steps.append(Step(text: "Check the user numbers counted up from the first. If they didn't: press Set Legend on the main menu, select the block's fixtures, then User Number, and type the first number. The rest count up from it."))
                 steps.append(Step(text: "Legends: press Set Legend on the main menu, select the block's fixtures, type the legend, Enter."))
             } else {
-                steps.append(Step(text: "Patch is switched off in What to build, but a new Titan show has no fixtures and the steps after this one need these, so patch them all the same. Press Patch, then Fixtures (Dimmers for dimmers), choose the fixture and mode, set Address, User Number and Quantity, then touch an empty Fixture button:", list: blocks.map(blockLine)))
+                steps.append(Step(text: "Patch is switched off in What to build, but a new Titan show has no fixtures\(order.contains(.groups) || order.contains(.palettes) ? " and the steps after this one need these" : ""), so patch them all the same. Press Patch, then Fixtures (Dimmers for dimmers), choose the fixture and mode, set Address, User Number and Quantity, then touch an empty Fixture button:", list: blocks.map(blockLine)))
             }
             steps.append(Step(text: "To check: Open/View, then Patch, shows every fixture with its address. With TitanDeck Host paired, Patch Check in TitanDeck compares Titan's patch with this plan."))
             add(.patch, "Patch", steps)
@@ -651,11 +660,9 @@ enum TitanSheet {
             // Titan only adds a line up to what it outputs, so one past that can't be added by hand.
             // Lines with lights get their place first: they're made by patching, after this step.
             let limit = hardware?.systemLimit ?? mostLines
-            let lit = lines.filter { $0.fixtures > 0 }.map(\.number)
-            let room = max(0, limit - Set(1 ... newShowLines).union(lit).count)
             let bare = new.filter { $0.fixtures == 0 }.map(\.number).sorted()
-            let empty = Array(bare.prefix(room))
-            let past = Array(bare.dropFirst(room))
+            let past = leftOut(hardware, lines)
+            let empty = bare.filter { !past.contains($0) }
             let one = numbers.count == 1
             var text = "\(sentence(numbers)) \(one ? "isn't" : "aren't") in a new show."
             if bare.count < new.count {
@@ -675,13 +682,16 @@ enum TitanSheet {
         // A new show has the XLR outputs on the first lines: one the plan wants further up has to be moved.
         let wanted = onXLR(hardware, lines).map(\.number)
         let has = hardware?.xlr ?? wanted.count
-        let moved = wanted.prefix(has).filter { $0 > has }.sorted()
+        let out = leftOut(hardware, lines)
+        let moved = wanted.prefix(has).filter { $0 > has && !out.contains($0) }.sorted()
         if !moved.isEmpty {
-            let first = has == 1 ? "line 1" : "lines 1-\(has)"
+            let later = moved.filter { number in number > newShowLines && lines.contains { $0.number == number && $0.fixtures > 0 } }
+            let after = later.isEmpty ? "" : " \(sentence(later)) \(later.count == 1 ? "isn't" : "aren't") there until \(later.count == 1 ? "its" : "their") fixtures are patched, so give \(later.count == 1 ? "it its XLR output" : "them their XLR outputs") after that."
             steps.append(Step(text: (hardware == nil
-                    ? "A new show puts the XLR outputs on the first lines, one each. If \(named(moved)) \(moved.count == 1 ? "has" : "have") none"
-                    : "A new show puts the XLR outputs on \(first). For \(named(moved))")
-                + ": take an XLR output off a line that doesn't need it with the X, so it's on the left again, then click it and click the line."))
+                    ? "A new show puts the XLR outputs on the first lines, one each. If \(named(moved)) \(moved.count == 1 ? "has" : "have") none: take an XLR output off a line that doesn't need it with the X"
+                    : has == 1 ? "A new show puts the XLR output on line 1. For \(named(moved)): take it off line 1 with the X"
+                    : "A new show puts the XLR outputs on lines 1-\(has). For \(named(moved)): take an XLR output off a line that doesn't need it with the X")
+                + ", so it's on the left again, then click it and click the line." + after))
         }
         // Network numbers that aren't Titan's own, which is the line's number.
         for run in runs where run.first.settings.output == .sacn && run.first.settings.goesOutAs != run.first.number {

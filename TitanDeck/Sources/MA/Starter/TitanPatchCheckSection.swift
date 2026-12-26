@@ -84,9 +84,9 @@ struct TitanPatchCheckSection: View {
         if !plan.problems.isEmpty {
             caution("The plan has problems of its own (see Build). Lights it couldn't place aren't checked, and where two lights share a fixture ID only one of them is.")
         }
-        let unsized = check.items.filter { $0.kind == .matched && $0.patched?.channels == nil }.count
+        let unsized = check.items.filter { ($0.kind == .matched || $0.kind == .number) && $0.patched?.channels == nil }.count
         if unsized > 0 {
-            caution("Titan's list gives no channel count for \(unsized) of them, so \(unsized == 1 ? "its mode wasn't" : "their modes weren't") checked.")
+            caution("Titan's list gives no channel count for \(unsized == 1 ? "1 light that is at its planned address" : "\(unsized) lights that are at their planned addresses"), so \(unsized == 1 ? "its mode wasn't" : "their modes weren't") checked.")
         }
     }
 

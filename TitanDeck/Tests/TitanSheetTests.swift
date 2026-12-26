@@ -250,7 +250,7 @@ final class TitanSheetTests: XCTestCase {
         recipe.bands = [band(20, 25, socket: true)]
         recipe.fillBands()
         recipe.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 1, universe: 22))
-        XCTAssertEqual(TitanSheet.xlrNote(.t2, lines: lines(recipe))?.hasPrefix("T2 has 2 XLR outputs and the plan puts 6 lines on XLR, so lines 21 and 23-25 get none."), true)
+        XCTAssertEqual(TitanSheet.xlrNote(.t2, lines: lines(recipe))?.hasPrefix("T2 has 2 XLR outputs and the plan puts 6 lines on XLR, so lines 20, 21 and 23-25 get none."), true)
         XCTAssertEqual(TitanSheet.xlrNote(.t1, lines: lines(recipe))?.hasPrefix("T1 has 1 XLR output and the plan puts 6 lines on XLR, so lines 20, 21 and 23-25 get none."), true)
         // The TV & Film bands with lights on 5 and 6 only: those two keep their XLR.
         var film = ShowRecipe(name: "Film")
@@ -265,6 +265,68 @@ final class TitanSheetTests: XCTestCase {
         // Studio B has them where a new show puts them.
         XCTAssertFalse(TitanSheet.lineSteps(lines(studioB()), sets: true, hardware: .t3).contains { $0.text.contains("A new show puts the XLR outputs") })
         XCTAssertFalse(TitanSheet.lineSteps(lines(studioB()), sets: true).contains { $0.text.contains("A new show puts the XLR outputs") })
+    }
+
+    func testXLROutputsAreNotMovedToLinesTheSheetLeavesOut() {
+        func sheet(_ bands: [RigBand], lightsOn universe: Int, _ hardware: Hardware?, output: Bool = true) -> TitanSheet.Sheet {
+            var recipe = ShowRecipe(name: "XLR")
+            recipe.bands = bands
+            recipe.fillBands()
+            recipe.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 1, universe: universe))
+            recipe.parts.output = output
+            return TitanSheet.sheet(recipe, hardware: hardware)
+        }
+        // T3 can't have lines 17 and 18, so no XLR output is moved to them and none is counted for them.
+        let t3 = sheet([band(1, 1), band(17, 18, socket: true)], lightsOn: 1, .t3)
+        XCTAssertTrue(t3.text.contains("so leave lines 17 and 18 out here"))
+        XCTAssertFalse(t3.text.contains("A new show puts the XLR output"))
+        let t1 = sheet([band(1, 1), band(17, 18, socket: true)], lightsOn: 1, .t1)
+        XCTAssertTrue(steps(t1, "Will Titan output it?").contains { $0.contains("so lines 17 and 18 get none") })
+        XCTAssertFalse(t1.text.contains("A new show puts the XLR output"))
+        // One XLR output, and it's wanted on line 2.
+        let one = sheet([band(2, 2, socket: true)], lightsOn: 2, .t1)
+        XCTAssertTrue(steps(one, "DMX lines").contains("A new show puts the XLR output on line 1. For line 2: take it off line 1 with the X, so it's on the left again, then click it and click the line."))
+        // A lit line above 16 isn't there until it's patched.
+        let high = sheet([band(20, 20, socket: true)], lightsOn: 20, .d3Large)
+        XCTAssertTrue(steps(high, "DMX lines").contains("A new show puts the XLR outputs on lines 1-4. For line 20: take an XLR output off a line that doesn't need it with the X, so it's on the left again, then click it and click the line. Line 20 isn't there until its fixtures are patched, so give it its XLR output after that."))
+        // DMX output off: no move step, so the note goes by where a new show has them.
+        var film = ShowRecipe(name: "Film")
+        film.bands = RigBand.tvAndFilm
+        film.fillBands()
+        film.add(row("Generic", "Dimmer", "Dimmer", 1, "Dims", count: 4, firstID: 1, universe: 5))
+        film.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 11, universe: 6))
+        film.parts.output = false
+        let off = TitanSheet.sheet(film, hardware: .quartz)
+        XCTAssertTrue(steps(off, "Will Titan output it?").contains { $0.contains("so lines 5 and 6 get none") })
+        XCTAssertFalse(off.text.contains("A new show puts the XLR output"))
+    }
+
+    func testSmallThingsFromTheSecondReview() {
+        // Rows in red with DMX output off: the reason is the red, not a lack of fixtures.
+        var red = ShowRecipe(name: "Red")
+        red.bands = [band(1, 2)]
+        red.fillBands()
+        red.add(row("Robe", "MegaPointe", "Mode 1", 39, "Spots", count: 1, firstID: 1, universe: 1, address: 500))
+        red.parts.output = false
+        XCTAssertEqual(TitanSheet.blocker(red, RigPlan(red)), "Put right what's in red on the Build page first.")
+        // One line and no lights.
+        var bare = ShowRecipe(name: "Bare")
+        bare.bands = [band(3, 3, socket: true)]
+        bare.fillBands()
+        XCTAssertEqual(TitanSheet.hardwareNotes(lines(bare), hardware: .t1).first, "The plan sets up 1 DMX line (3), on XLR. No lights are on it yet.")
+        // Patch off and nothing after it that uses the fixtures.
+        var alone = ShowRecipe(name: "Alone")
+        alone.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 5, firstID: 1, universe: 1))
+        alone.parts.patch = false
+        alone.parts.groupsByKind = false
+        alone.parts.groupOfAll = false
+        alone.parts.groupsByUniverse = false
+        alone.parts.dimmerPresets = false
+        alone.parts.colourPresets = false
+        alone.parts.positionPresets = false
+        alone.parts.beamPresets = false
+        let patch = steps(TitanSheet.sheet(alone), "Patch")
+        XCTAssertEqual(patch.first?.hasPrefix("Patch is switched off in What to build, but a new Titan show has no fixtures, so patch them all the same."), true)
     }
 
     func testTheWiredAndWirelessPointerNeedsThoseGroups() {
