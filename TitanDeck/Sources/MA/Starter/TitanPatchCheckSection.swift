@@ -21,9 +21,9 @@ struct TitanPatchCheckSection: View {
                 .disabled(read == nil || isChecking)
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("TitanDeck only reads here: one request to TitanDeck Host on the Titan PC, and nothing is sent to Titan. User numbers, DMX lines, addresses and channel counts are compared. Names aren't, as Titan's library spells lights its own way.")
+                Text("TitanDeck only reads here: one request to TitanDeck Host on the Titan PC, and nothing is sent to Titan. User numbers, DMX lines and addresses are compared, and channel counts where Titan's list gives them. Names aren't, as Titan's library spells lights its own way.")
                 Text("TitanDeck Host gives the newest list it has. With Follow selection via CITP on in the Host's window, Titan shares its patch with the Host. Otherwise it's the newest Fixtures report saved on the PC, which is only as new as when it was saved. \(TitanPatchReading.reportSteps) The Host looks for a new one every 15 seconds, then check again.")
-                Text("A fixture the Host can't read a user number or an address for (a parked one, say) isn't in the list.")
+                Text("A fixture the Host can't read a user number or an address for isn't in the list. A report picked by hand in the Host's window is dated when it was picked.")
             }
         }
         if case .patch(let reading)? = answer, !reading.fixtures.isEmpty {
@@ -65,7 +65,7 @@ struct TitanPatchCheckSection: View {
                 Label(why, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
             case .patch(let reading)?:
                 if reading.fixtures.isEmpty {
-                    caution(reading.problem ?? "TitanDeck Host has no patch from Titan yet.")
+                    caution(reading.problem.map { "TitanDeck Host says: \($0)" } ?? "TitanDeck Host has no patch from Titan yet.")
                 } else {
                     summary(TitanPatchCheck(recipe, plan: plan, patched: reading.fixtures), reading)
                 }
@@ -82,7 +82,11 @@ struct TitanPatchCheckSection: View {
         if let note = check.shiftNote { caution(note) }
         if let problem = reading.problem { caution("TitanDeck Host says: \(problem)") }
         if !plan.problems.isEmpty {
-            caution("The plan has problems of its own (see Build). Lights it couldn't place aren't checked.")
+            caution("The plan has problems of its own (see Build). Lights it couldn't place aren't checked, and where two lights share a fixture ID only one of them is.")
+        }
+        let unsized = check.items.filter { $0.kind == .matched && $0.patched?.channels == nil }.count
+        if unsized > 0 {
+            caution("Titan's list gives no channel count for \(unsized) of them, so \(unsized == 1 ? "its mode wasn't" : "their modes weren't") checked.")
         }
     }
 

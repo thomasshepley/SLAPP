@@ -125,16 +125,26 @@ enum TitanSheet {
     /// More lines than it works out itself.
     static func processingNote(_ hardware: Hardware, lines: [Line]) -> String? {
         guard let onboard = hardware.onboard, onboard < hardware.systemLimit else { return nil }
-        let total = min(hardware.systemLimit, Set(1 ... newShowLines).union(lines.map(\.number)).count)
+        let total = Set(1 ... newShowLines).union(lines.map(\.number)).count
         guard total > onboard else { return nil }
         return "\(hardware.title) processes \(onboard) DMX lines itself. A new show's \(newShowLines) lines and this plan's make \(total). Avolites' manual says to add a TNP (TitanNet Processing node) for more, and that the DMX Overview tab shows a warning. It doesn't say whether the extra lines still output without one."
     }
 
+    /// The lines the plan puts on XLR, in the order they get an XLR output:
+    /// the ones with lights first, then the ones this hardware outputs.
+    private static func onXLR(_ hardware: Hardware?, _ lines: [Line]) -> [Line] {
+        let out = hardware.map { output($0, lines.map(\.number)) }
+        func rank(_ line: Line) -> (Int, Int, Int) {
+            (line.fixtures > 0 ? 0 : 1, out?.contains(line.number) ?? true ? 0 : 1, line.number)
+        }
+        return lines.filter { $0.settings.onSocket }.sorted { rank($0) < rank($1) }
+    }
+
     /// More lines on XLR than it has XLR outputs.
     static func xlrNote(_ hardware: Hardware, lines: [Line]) -> String? {
-        let wanted = lines.filter { $0.settings.onSocket }.sorted { $0.number < $1.number }
+        let wanted = onXLR(hardware, lines)
         guard wanted.count > hardware.xlr else { return nil }
-        let over = Array(wanted.dropFirst(hardware.xlr))
+        let over = wanted.dropFirst(hardware.xlr).sorted { $0.number < $1.number }
         let numbers = over.map(\.number)
         let bare = over.filter { !$0.settings.output.isNetwork }.map(\.number)
         let one = numbers.count == 1
@@ -161,7 +171,7 @@ enum TitanSheet {
         let lit = lines.filter { $0.fixtures > 0 }.map(\.number).sorted()
         let xlr = lines.filter { $0.settings.onSocket }.count
         var out = ["The plan sets up \(numbers.count) DMX line\(numbers.count == 1 ? "" : "s") (\(spans(numbers)))"
-            + (xlr > 0 ? ", \(xlr) of them on XLR" : "") + "."
+            + (xlr == 0 ? "" : numbers.count == 1 ? ", on XLR" : ", \(xlr) of them on XLR") + "."
             + (lit.isEmpty ? " No lights are on them yet." : " Lights are on \(named(lit)).")]
         if numbers.count > mostLines {
             out.append("Titan controls \(mostLines) DMX lines at most, and this plan sets up \(numbers.count).")
@@ -470,6 +480,7 @@ enum TitanSheet {
     /// Why there's no sheet to make yet.
     static func blocker(_ recipe: ShowRecipe, _ plan: RigPlan) -> String? {
         if lines(plan).isEmpty { return "Add some fixtures first." }
+        if !recipe.parts.output, plan.rows.allSatisfy(\.units.isEmpty) { return "Add some fixtures first." }
         if !plan.problems.isEmpty { return "Put right what's in red on the Build page first." }
         return nil
     }
@@ -508,18 +519,19 @@ enum TitanSheet {
         add(nil, "Will Titan output it?", hardwareNotes(lines, hardware: hardware).map { Step(text: $0) })
 
         add(.start, "Start the show", [
-            Step(text: "Disk, New Show, OK. Titan gives you the option to keep the DMX settings it has now: this sheet starts from a new show's own. Exit leaves the Disk menu."),
+            Step(text: "Disk, New Show, OK. Titan gives you the option to keep the DMX settings it has now" + (parts.output ? ": this sheet starts from a new show's own." : ".") + " Exit leaves the Disk menu."),
             Step(text: "Disk, Save (choose the drive if it asks), type \(name), Enter, then Exit."),
         ])
 
-        let apart = groups.contains { $0.name.hasSuffix("Wireless") } ? step(.groups) : nil
+        let links = Set(plan.universes.filter { $0.fixtures > 0 }.map { $0.settings.link == .wireless })
+        let apart = !groups.isEmpty && parts.groupsByUniverse && links.count == 2 ? step(.groups) : nil
         add(.lines, "DMX lines", lineSteps(lines, sets: parts.output, groups: apart, hardware: hardware))
 
         if hasLights {
             var steps: [Step] = []
             if parts.patch {
                 if parts.colourPresets || parts.positionPresets || parts.beamPresets {
-                    steps.append(Step(text: "Before you patch, if you want them: Preset Palettes in User Settings (Create On Workspaces or Create On Presets) has Titan make colour, gobo and position palettes of its own for each fixture you patch. It's off until you switch it on."))
+                    steps.append(Step(text: "Before you patch, if you want them: Preset Palettes in User Settings (Create On Workspaces) has Titan make colour, gobo and position palettes of its own for each fixture you patch. It's off until you switch it on."))
                 }
                 steps.append(Step(text: "Press Patch, then Fixtures, and choose the manufacturer, the fixture and the mode from the softkeys."
                     + (blocks.contains(where: \.isDimmer) ? " For dimmers it's Patch, then Dimmers." : "")
@@ -529,7 +541,7 @@ enum TitanSheet {
                 steps.append(Step(text: "Check the user numbers counted up from the first. If they didn't: press Set Legend on the main menu, select the block's fixtures, then User Number, and type the first number. The rest count up from it."))
                 steps.append(Step(text: "Legends: press Set Legend on the main menu, select the block's fixtures, type the legend, Enter."))
             } else {
-                steps.append(Step(text: "Patch is switched off in What to build, so these should be in the show already:", list: blocks.map(blockLine)))
+                steps.append(Step(text: "Patch is switched off in What to build, but a new Titan show has no fixtures and the steps after this one need these, so patch them all the same. Press Patch, then Fixtures (Dimmers for dimmers), choose the fixture and mode, set Address, User Number and Quantity, then touch an empty Fixture button:", list: blocks.map(blockLine)))
             }
             steps.append(Step(text: "To check: Open/View, then Patch, shows every fixture with its address. With TitanDeck Host paired, Patch Check in TitanDeck compares Titan's patch with this plan."))
             add(.patch, "Patch", steps)
@@ -560,12 +572,19 @@ enum TitanSheet {
                 Step(text: "Select each of these again as in \(step(.groups)), press Group, then Record Group, then Provide a legend and type the name, then press the fader's Select button.",
                      list: masters.prefix(masterFaders).enumerated().map { "Fader \($0.offset + 1): \($0.element.name)" }),
                 Step(text: "Options, then the fader's Select button, shows the master's mode. It should say Scale master, the proportional one: set it if it doesn't."),
-                Step(text: "Avolites doesn't say how two masters over the same light work together (\(masters.count > 1 ? "\(masters[0].name) and \(masters[1].name), say" : "a light in two groups")). Try it once: bring one down, then the other."),
                 Step(text: "Keep the faders up. A master moved off its fader stays locked at the level it had. If lights stay dim and you can't see why: Release, then Release All Masters."),
             ]
+            // Two masters that really do share a light, if there are any.
+            var pair: (Group, Group)?
+            for (index, a) in masters.enumerated() where pair == nil {
+                if let b = masters.dropFirst(index + 1).first(where: { !Set(a.users).isDisjoint(with: $0.users) }) { pair = (a, b) }
+            }
+            if let pair {
+                steps.insert(Step(text: "Avolites doesn't say how two masters over the same light work together (\(pair.0.name) and \(pair.1.name), say). Try it once: bring one down, then the other."), at: 3)
+            }
             if masters.count > masterFaders {
                 let rest = masters.dropFirst(masterFaders).map(\.name)
-                steps.insert(Step(text: "That's \(masters.count) masters, and the deck shows faders 1 to \(masterFaders). Put the other \(rest.count) on any other faders, the same way. They work on the desk, but the deck won't show them:", list: rest), at: 2)
+                steps.insert(Step(text: "That's \(masters.count) masters, and the deck shows faders 1 to \(masterFaders). \(rest.count == 1 ? "Put the other one on any other fader, the same way. It works on the desk, but the deck won't show it:" : "Put the other \(rest.count) on any other faders, the same way. They work on the desk, but the deck won't show them:")", list: rest), at: 2)
             }
             add(.masters, "Group masters", steps)
         }
@@ -580,7 +599,7 @@ enum TitanSheet {
                 steps.append(Step(text: "Whites: the same way, one palette for each white you use, with the temperature as its legend: press Set Legend, touch the palette, type 3200K, Enter. TitanDeck's CCT keys look for \(whites.dropLast().map { "\($0)K" }.joined(separator: ", ")) and \(whites.last ?? 0)K by that legend."))
             }
             if parts.positionPresets || parts.beamPresets {
-                steps.append(Step(text: "Position and beam: the grandMA3 build's fans, tilts and zooms aren't on this sheet. Record your own in the Positions window and the Gobos and Beams window the same way."))
+                steps.append(Step(text: "Position and beam: the grandMA3 build's fans, tilts and zooms aren't on this sheet. Record your own in the Positions window and the Gobos and Beams window\(parts.colourPresets ? " the same way" : ": select the lights, set them, then touch an empty button in the window twice (Quick Record)")."))
             }
             add(.palettes, "Palettes", steps)
         }
@@ -621,7 +640,7 @@ enum TitanSheet {
         guard !lines.isEmpty else { return [] }
         let runs = runs(lines)
         guard sets else {
-            return [Step(text: "DMX output is switched off in What to build, so this sheet leaves the lines as your show has them. The plan uses DMX \(named(lines.map(\.number))).")]
+            return [Step(text: "DMX output is switched off in What to build, so this sheet doesn't set the lines up. The plan uses DMX \(named(lines.map(\.number))).")]
         }
         var steps = [Step(text: "Titan calls a universe a DMX line. Hold Avo and press Disk for the System menu (in Titan Go, the System button), then DMX Settings. This is how each line should leave the desk:",
                           list: runs.map { "\($0.title): \($0.ways). \($0.feeds)." })]
@@ -630,26 +649,40 @@ enum TitanSheet {
         if !new.isEmpty {
             let numbers = new.map(\.number)
             // Titan only adds a line up to what it outputs, so one past that can't be added by hand.
-            let out = hardware.map { output($0, lines.map(\.number)) }
-            let bare = new.filter { $0.fixtures == 0 }.map(\.number)
-            let empty = bare.filter { out?.contains($0) ?? true }
-            let past = bare.filter { !(out?.contains($0) ?? true) }
+            // Lines with lights get their place first: they're made by patching, after this step.
+            let limit = hardware?.systemLimit ?? mostLines
+            let lit = lines.filter { $0.fixtures > 0 }.map(\.number)
+            let room = max(0, limit - Set(1 ... newShowLines).union(lit).count)
+            let bare = new.filter { $0.fixtures == 0 }.map(\.number).sorted()
+            let empty = Array(bare.prefix(room))
+            let past = Array(bare.dropFirst(room))
             let one = numbers.count == 1
             var text = "\(sentence(numbers)) \(one ? "isn't" : "aren't") in a new show."
             if bare.count < new.count {
                 text += " Titan makes a line the first time a fixture is patched on it, and its manual says it gives the line the correct sACN and Art-Net universes. Look in DMX Settings that it did."
             }
             if !empty.isEmpty {
-                text += " Nothing is patched on \(named(empty)) in this plan, so add \(empty.count == 1 ? "it" : "them") with the plus button below the list of lines on the DMX Overview tab, and give \(empty.count == 1 ? "it its output" : "them their outputs") as below."
+                text += " Nothing is patched on \(named(empty)) in this plan, so add \(empty.count == 1 ? "it" : "them") with the plus button below the list of lines on the DMX Overview tab (the manual doesn't say which number a new line gets, so check \(empty.count == 1 ? "it is" : "they are") \(spans(empty))), and give \(empty.count == 1 ? "it its output" : "them their outputs") as below."
                 if hardware == nil { text += " Titan only adds lines up to the number it outputs." }
             }
-            if let hardware, !past.isEmpty {
-                let limit = hardware.systemLimit
-                text += " \(hardware.title) outputs \(limit) DMX line\(limit == 1 ? "" : "s") and Titan only adds lines up to that, so leave \(named(past)) out here: nothing is patched on \(past.count == 1 ? "it" : "them") in this plan."
+            if !past.isEmpty {
+                let why = hardware.map { "\($0.title) outputs \(limit) DMX line\(limit == 1 ? "" : "s") and Titan only adds lines up to that" } ?? "Titan controls \(mostLines) DMX lines at most"
+                text += " \(why), so leave \(named(past)) out here: nothing is patched on \(past.count == 1 ? "it" : "them") in this plan."
             }
             steps.append(Step(text: text))
         }
-        steps.append(Step(text: "To put an output on a line: click it on the left (New Multicast Universe under Streaming ACN, for one), then click the line on the right. To take one off: the X beside it."))
+        steps.append(Step(text: "To put an output on a line: click it on the left (for sACN, New Multicast Universe under Streaming ACN, then set Universe with the softkey to the number in the list), then click the line on the right. To take one off: the X beside it."))
+        // A new show has the XLR outputs on the first lines: one the plan wants further up has to be moved.
+        let wanted = onXLR(hardware, lines).map(\.number)
+        let has = hardware?.xlr ?? wanted.count
+        let moved = wanted.prefix(has).filter { $0 > has }.sorted()
+        if !moved.isEmpty {
+            let first = has == 1 ? "line 1" : "lines 1-\(has)"
+            steps.append(Step(text: (hardware == nil
+                    ? "A new show puts the XLR outputs on the first lines, one each. If \(named(moved)) \(moved.count == 1 ? "has" : "have") none"
+                    : "A new show puts the XLR outputs on \(first). For \(named(moved))")
+                + ": take an XLR output off a line that doesn't need it with the X, so it's on the left again, then click it and click the line."))
+        }
         // Network numbers that aren't Titan's own, which is the line's number.
         for run in runs where run.first.settings.output == .sacn && run.first.settings.goesOutAs != run.first.number {
             let many = run.count > 1
@@ -664,7 +697,7 @@ enum TitanSheet {
             steps.append(Step(text: "Click the Cog on \(which) and choose the network adapter the lighting network is on."))
         }
         if Set(lines.map(\.settings.link)).count > 1 {
-            steps.append(Step(text: "Titan has no setting that marks a line wired or wireless." + (groups.map { " The Wired and Wireless groups in \($0) keep the two apart." } ?? "")))
+            steps.append(Step(text: "Avolites' manual shows no setting that marks a line wired or wireless." + (groups.map { " The Wired and Wireless groups in \($0) keep the two apart." } ?? "")))
         }
         return steps
     }

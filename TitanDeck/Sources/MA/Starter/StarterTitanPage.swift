@@ -89,7 +89,7 @@ struct StarterTitanPage: View {
         }
     }
 
-    private static let why = "A sheet for whoever is at the desk. TitanDeck sends nothing to Titan for this: it can't write a Titan show file, and Titan can't load a patch list from a file. The steps are from Avolites' Titan 19 manual and haven't been tried one by one on a desk yet."
+    private static let why = "A sheet for whoever is at the desk. TitanDeck sends nothing to Titan for this: it can't write a Titan show file, and Avolites' manual shows no way for Titan to load a patch list from a file. The steps are from Avolites' Titan 19 manual and haven't been tried one by one on a desk yet."
 
     /// Kept ready for the share sheet.
     private static func write(_ sheet: TitanSheet.Sheet) -> URL? {

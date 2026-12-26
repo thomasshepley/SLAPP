@@ -70,11 +70,11 @@ struct TitanPatchCheck: Equatable {
         /// What to do about it on Titan, or what it means. Titan's words are from its manual.
         var hint: String? {
             switch self {
-            case .missing: "Not patched yet, or parked: a parked fixture has no address, so it isn't in the list. Patch View on Titan can show parked fixtures."
+            case .missing: "Not patched yet, patched somewhere else under another user number (look under On Titan, not in the plan), or perhaps parked: Titan takes a parked fixture off the DMX output, and it may not be in the list. Patch View on Titan can show parked fixtures."
             case .line, .address: "To move one on Titan: Patch, Repatch Fixtures, the fixture's Select button, then Address or DMX Line, type it, and Enter."
             case .channels: "Another channel count usually means another mode was patched."
             case .number: "To renumber on Titan: press Set Legend, select the fixtures, then User Number, and type the first number. The rest count up from it."
-            case .extra: "These don't stop Titan's patch matching the plan."
+            case .extra: "These aren't counted against the match."
             case .matched: nil
             }
         }
@@ -142,10 +142,13 @@ struct TitanPatchCheck: Equatable {
     /// number somewhere else, then the plan's place under another number.
     private static func pair(_ planned: [Planned], _ patched: [Patched]) -> [Item] {
         // A number used twice counts once: the first, as the Host reads a report.
-        var seen = Set<Int>()
-        let wanted = planned.sorted { $0.user < $1.user }.filter { seen.insert($0.user).inserted }
         var desk: [Int: Patched] = [:]
         for fixture in patched where desk[fixture.user] == nil { desk[fixture.user] = fixture }
+        // Of two planned lights with one number, the one Titan's fixture of that number is at.
+        func there(_ light: Planned) -> Bool { desk[light.user].map { $0.line == light.line && $0.address == light.address } ?? false }
+        var seen = Set<Int>()
+        let wanted = planned.enumerated().sorted { ($0.element.user, there($0.element) ? 0 : 1, $0.offset) < ($1.element.user, there($1.element) ? 0 : 1, $1.offset) }
+            .map(\.element).filter { seen.insert($0.user).inserted }
         var found: [Int: Item] = [:]
 
         // The same number in the same place is never in doubt.
@@ -191,11 +194,15 @@ struct TitanPatchCheck: Equatable {
 
     /// Titan's own fixtures that sit on each other, where the list says how many channels they take.
     private static func sharedChannels(_ patched: [Patched]) -> [String] {
-        let sorted = patched.sorted { ($0.line, $0.address) < ($1.line, $1.address) }
+        let sorted = patched.sorted { ($0.line, $0.address, $0.user) < ($1.line, $1.address, $1.user) }
         var out: [String] = []
-        for (first, second) in zip(sorted, sorted.dropFirst()) where first.line == second.line && first.user != second.user {
-            guard let size = first.channels, second.address <= first.address + size - 1 else { continue }
-            out.append("Titan's \(first.user) and \(second.user) look to share channels at \(place(second.line, second.address)). Titan parks a fixture that another is patched over, so one may be parked, or the list out of date. Look in Patch View.")
+        // The fixture before this one that reaches furthest along the line. A size the list doesn't give counts as 1.
+        var reach: (fixture: Patched, end: Int)?
+        for second in sorted {
+            let end = second.address + max(second.channels ?? 1, 1) - 1
+            defer { if reach == nil || reach?.fixture.line != second.line || end > (reach?.end ?? 0) { reach = (second, end) } }
+            guard let (first, last) = reach, first.line == second.line, first.user != second.user, second.address <= last else { continue }
+            out.append("Titan's \(first.user) and \(second.user) look to share channels at \(place(second.line, second.address)). Titan parks a fixture when another is patched over it, so the list may be out of date, or the channel count TitanDeck Host has for one of them wrong. Look in Patch View.")
         }
         return out
     }
@@ -251,7 +258,7 @@ struct TitanPatchCheck: Equatable {
         let kinds: [(Kind, String)] = [(.missing, "missing"), (.line, "on another DMX line"), (.address, "at another address"),
                                        (.channels, "with another channel count"), (.number, "under another user number")]
         let said = kinds.compactMap { count($0.0) > 0 ? "\(count($0.0)) \($0.1)" : nil }
-        return "\(matched) of \(planned) lights match the plan: \(said.joined(separator: ", "))." + extras
+        return (planned == 1 ? "The plan's 1 light doesn't match" : "\(matched) of \(planned) lights match the plan") + ": \(said.joined(separator: ", "))." + extras
     }
 
     /// "Every light that is out is out by the same amount: 1 DMX line higher on Titan than in the plan."
@@ -261,7 +268,7 @@ struct TitanPatchCheck: Equatable {
             by == 0 ? nil : "\(abs(by)) \(abs(by) == 1 ? one : many) \(by > 0 ? "higher" : "lower")"
         }
         let parts = [amount(shift.lines, "DMX line", "DMX lines"), amount(shift.addresses, "address", "addresses")].compactMap { $0 }
-        return "Every light that is out is out by the same amount: \(parts.joined(separator: " and ")) on Titan than in the plan."
+        return "Every light that is at another address or on another DMX line is out by the same amount: \(parts.joined(separator: " and ")) on Titan than in the plan."
             + (looksCountedFromZero ? " If this list came over CITP, don't repatch yet: TitanDeck Host has to guess whether Titan counts lines and addresses from 0 or from 1 there, and may have guessed wrong. Save a report on Titan and check again." : "")
     }
 
@@ -285,7 +292,7 @@ struct TitanPatchCheck: Equatable {
             guard q.user == p.user + 1, q.row == p.row else { return false }
             guard let s = a.patched, let t = b.patched else { return a.patched == nil && b.patched == nil }
             return t.line - q.line == s.line - p.line && t.address - q.address == s.address - p.address
-                && t.user - q.user == s.user - p.user && t.channels == s.channels
+                && t.user - q.user == s.user - p.user && t.channels == s.channels && (a.kind != .channels || t.mode == s.mode)
         }
         guard a.planned == nil, b.planned == nil, let s = a.patched, let t = b.patched else { return false }
         return t.user == s.user + 1 && t.model == s.model && t.mode == s.mode
@@ -344,7 +351,8 @@ struct TitanPatchReading: Equatable {
     /// "Titan over CITP (address)".
     var source: String?
     /// When Titan wrote the report, or when its patch last changed over CITP.
-    /// The PC's clock.
+    /// A report picked by hand in the Host's window is dated when it was
+    /// picked. The PC's clock.
     var written: Date?
     /// Anything the reader says is wrong, in its own words.
     var problem: String?

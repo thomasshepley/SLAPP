@@ -250,7 +250,7 @@ private struct StarterWelcome: View {
                         ToolIcon(symbol: "wand.and.stars", tint: .orange, size: 52)
                         Text("Start a grandMA3 show with the boring part done")
                             .font(.title2.weight(.semibold))
-                        Text("List your fixtures and universes. The console takes your own template show, sets up the universes, patches it all, builds groups, masters, presets, effects, bitmaps, sequences and a layout, and saves it under a new name. It can also write the same show as a sheet to build by hand on Avolites Titan.")
+                        Text("List your fixtures and universes. The console takes your own template show, sets up the universes, patches it all, builds groups, masters, presets, effects, bitmaps, sequences and a layout, and saves it under a new name. TitanDeck can also write the same show as a sheet to build by hand on Avolites Titan.")
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 6)

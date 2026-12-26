@@ -173,11 +173,11 @@ final class TitanSheetTests: XCTestCase {
         XCTAssertTrue(steps.contains("Line 1 doesn't go out under its own number. For each: take the sACN output off the line with its X, click New Multicast Universe, set Universe with the softkey, then click the line."))
         XCTAssertTrue(steps.contains { $0.hasPrefix("Art-Net is switched off in a new show") })
         XCTAssertTrue(steps.contains("Click the Cog on Streaming ACN and on Art-Net and choose the network adapter the lighting network is on."))
-        XCTAssertEqual(steps.last, "Titan has no setting that marks a line wired or wireless. The Wired and Wireless groups in step 4 keep the two apart.")
+        XCTAssertEqual(steps.last, "Avolites' manual shows no setting that marks a line wired or wireless. The Wired and Wireless groups in step 4 keep the two apart.")
         XCTAssertFalse(steps.contains { $0.contains("isn't in a new show") }, "both are among a new show's 16")
         // DMX output switched off: the lines are left alone.
         XCTAssertEqual(TitanSheet.lineSteps(lines(recipe), sets: false).map(\.text),
-                       ["DMX output is switched off in What to build, so this sheet leaves the lines as your show has them. The plan uses DMX lines 1 and 11."])
+                       ["DMX output is switched off in What to build, so this sheet doesn't set the lines up. The plan uses DMX lines 1 and 11."])
     }
 
     func testALineAbove16WithLightsOnMakesItself() {
@@ -193,9 +193,9 @@ final class TitanSheetTests: XCTestCase {
             TitanSheet.lineSteps(lines, sets: true, hardware: hardware).map(\.text).first { $0.hasPrefix("Line 17") } ?? ""
         }
         // Not known what it runs on: add it, and say what may stop it.
-        XCTAssertEqual(step(nil), "Line 17 isn't in a new show. Nothing is patched on line 17 in this plan, so add it with the plus button below the list of lines on the DMX Overview tab, and give it its output as below. Titan only adds lines up to the number it outputs.")
+        XCTAssertEqual(step(nil), "Line 17 isn't in a new show. Nothing is patched on line 17 in this plan, so add it with the plus button below the list of lines on the DMX Overview tab (the manual doesn't say which number a new line gets, so check it is 17), and give it its output as below. Titan only adds lines up to the number it outputs.")
         // Outputs enough: add it.
-        XCTAssertEqual(step(.d9), "Line 17 isn't in a new show. Nothing is patched on line 17 in this plan, so add it with the plus button below the list of lines on the DMX Overview tab, and give it its output as below.")
+        XCTAssertEqual(step(.d9), "Line 17 isn't in a new show. Nothing is patched on line 17 in this plan, so add it with the plus button below the list of lines on the DMX Overview tab (the manual doesn't say which number a new line gets, so check it is 17), and give it its output as below.")
         XCTAssertEqual(step(.d3Large), step(.d9))
         // Outputs 16: it can't be added, so it isn't asked for.
         XCTAssertEqual(step(.t3), "Line 17 isn't in a new show. T3 outputs 16 DMX lines and Titan only adds lines up to that, so leave line 17 out here: nothing is patched on it in this plan.")
@@ -203,6 +203,140 @@ final class TitanSheetTests: XCTestCase {
         for hardware in Hardware.allCases where hardware.systemLimit < 17 {
             XCTAssertFalse(step(hardware).contains("plus button"), hardware.title)
         }
+    }
+
+    // MARK: What the review found
+
+    private func band(_ first: Int, _ last: Int, socket: Bool = false, link: RigUniverse.Link = .copper) -> RigBand {
+        RigBand(name: "Nodes", first: first, last: last, link: link, output: .sacn, socket: socket)
+    }
+
+    private func steps(_ sheet: TitanSheet.Sheet, _ title: String) -> [String] {
+        sheet.sections.first { $0.title.hasSuffix(title) }?.steps.map(\.text) ?? []
+    }
+
+    func testTheTwoMastersNamedReallyShareALight() {
+        // No All group: Softs and Tubes share nothing, Softs and Wired do.
+        var recipe = studioB()
+        recipe.parts.groupOfAll = false
+        XCTAssertTrue(steps(TitanSheet.sheet(recipe), "Group masters")
+            .contains("Avolites doesn't say how two masters over the same light work together (Softs and Wired, say). Try it once: bring one down, then the other."))
+        // One master only: nothing to try.
+        var one = ShowRecipe(name: "One")
+        one.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 5, firstID: 1, universe: 1))
+        let masters = steps(TitanSheet.sheet(one), "Group masters")
+        XCTAssertFalse(masters.isEmpty)
+        XCTAssertFalse(masters.contains { $0.contains("two masters") })
+    }
+
+    func testPatchSwitchedOffStillPatchesANewShow() {
+        var recipe = studioB()
+        recipe.parts.patch = false
+        let sheet = TitanSheet.sheet(recipe)
+        XCTAssertTrue(steps(sheet, "Start the show")[0].hasPrefix("Disk, New Show, OK."))
+        let patch = steps(sheet, "Patch")
+        XCTAssertTrue(patch[0].hasPrefix("Patch is switched off in What to build, but a new Titan show has no fixtures"))
+        XCTAssertFalse(sheet.text.contains("should be in the show already"))
+        // DMX output off: the first step doesn't promise a new show's settings.
+        recipe.parts.output = false
+        let off = TitanSheet.sheet(recipe)
+        XCTAssertEqual(steps(off, "Start the show")[0], "Disk, New Show, OK. Titan gives you the option to keep the DMX settings it has now. Exit leaves the Disk menu.")
+        XCTAssertFalse(off.text.contains("as your show has them"))
+    }
+
+    func testXLROutputsGoToTheLinesWithLightsAndTheOnesTitanCanHave() {
+        // Six lines on XLR, lights on 22 only.
+        var recipe = ShowRecipe(name: "Nodes")
+        recipe.bands = [band(20, 25, socket: true)]
+        recipe.fillBands()
+        recipe.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 1, universe: 22))
+        XCTAssertEqual(TitanSheet.xlrNote(.t2, lines: lines(recipe))?.hasPrefix("T2 has 2 XLR outputs and the plan puts 6 lines on XLR, so lines 21 and 23-25 get none."), true)
+        XCTAssertEqual(TitanSheet.xlrNote(.t1, lines: lines(recipe))?.hasPrefix("T1 has 1 XLR output and the plan puts 6 lines on XLR, so lines 20, 21 and 23-25 get none."), true)
+        // The TV & Film bands with lights on 5 and 6 only: those two keep their XLR.
+        var film = ShowRecipe(name: "Film")
+        film.bands = RigBand.tvAndFilm
+        film.fillBands()
+        film.add(row("Generic", "Dimmer", "Dimmer", 1, "Dims", count: 4, firstID: 1, universe: 5))
+        film.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 11, universe: 6))
+        XCTAssertEqual(TitanSheet.xlrNote(.quartz, lines: lines(film))?.hasPrefix("Quartz has 4 XLR outputs and the plan puts 6 lines on XLR, so lines 3 and 4 get none."), true)
+        // And the sheet says how to get an XLR output up to them.
+        let moved = TitanSheet.lineSteps(lines(film), sets: true, hardware: .quartz).map(\.text)
+        XCTAssertTrue(moved.contains("A new show puts the XLR outputs on lines 1-4. For lines 5 and 6: take an XLR output off a line that doesn't need it with the X, so it's on the left again, then click it and click the line."))
+        // Studio B has them where a new show puts them.
+        XCTAssertFalse(TitanSheet.lineSteps(lines(studioB()), sets: true, hardware: .t3).contains { $0.text.contains("A new show puts the XLR outputs") })
+        XCTAssertFalse(TitanSheet.lineSteps(lines(studioB()), sets: true).contains { $0.text.contains("A new show puts the XLR outputs") })
+    }
+
+    func testTheWiredAndWirelessPointerNeedsThoseGroups() {
+        // Both kinds on wireless lines, one of them named "... Wireless": no Wired and Wireless groups to point at.
+        var recipe = ShowRecipe(name: "Air")
+        recipe.bands = RigBand.tvAndFilm
+        recipe.fillBands()
+        recipe.add(row("ARRI", "SkyPanel S60-C", "CCT & RGBW 8 bit", 12, "Softs", count: 4, firstID: 101, universe: 11))
+        recipe.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes Wireless", count: 4, firstID: 201, universe: 12))
+        let sheet = TitanSheet.sheet(recipe)
+        XCTAssertFalse(steps(sheet, "Groups").joined().contains("Wired:"))
+        XCTAssertEqual(steps(sheet, "DMX lines").last, "Avolites' manual shows no setting that marks a line wired or wireless.")
+    }
+
+    func testPositionPalettesSayHowWhenColourIsOff() {
+        var recipe = studioB()
+        recipe.parts.colourPresets = false
+        let palettes = steps(TitanSheet.sheet(recipe), "Palettes")
+        XCTAssertFalse(palettes.contains { $0.hasSuffix("the same way.") })
+        XCTAssertTrue(palettes.contains { $0.hasSuffix("touch an empty button in the window twice (Quick Record).") })
+    }
+
+    func testEmptyLinesAreOnlyAddedWhileTheLitOnesStillFit() {
+        // D3-110 outputs 24. Lines 1-30 set up, lights on 30: 30 needs a place, so only 17-23 are added.
+        var recipe = ShowRecipe(name: "Thirty")
+        recipe.bands = [band(1, 30)]
+        recipe.fillBands()
+        recipe.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 1, universe: 30))
+        let step = TitanSheet.lineSteps(lines(recipe), sets: true, hardware: .d3Large).map(\.text).first { $0.contains("in a new show") } ?? ""
+        XCTAssertTrue(step.contains("Nothing is patched on lines 17-23 in this plan, so add them with the plus button"), step)
+        XCTAssertTrue(step.contains("D3-110 outputs 24 DMX lines and Titan only adds lines up to that, so leave lines 24-29 out here"), step)
+        // More than Titan controls at all, and it isn't known what it runs on.
+        var many = ShowRecipe(name: "Seventy")
+        many.bands = [band(1, 70)]
+        many.fillBands()
+        many.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 1, universe: 1))
+        let unsure = TitanSheet.lineSteps(lines(many), sets: true).map(\.text).first { $0.contains("in a new show") } ?? ""
+        XCTAssertTrue(unsure.contains("Nothing is patched on lines 17-64 in this plan"), unsure)
+        XCTAssertTrue(unsure.contains("Titan controls 64 DMX lines at most, so leave lines 65-70 out here"), unsure)
+        XCTAssertEqual(TitanSheet.processingNote(.d9, lines: lines(many))?.contains("A new show's 16 lines and this plan's make 70."), true)
+    }
+
+    func testOneOfAThingReadsRight() {
+        // One line, and it's on XLR.
+        var recipe = ShowRecipe(name: "One")
+        recipe.bands = [band(1, 1, socket: true)]
+        recipe.fillBands()
+        recipe.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 2, firstID: 1, universe: 1))
+        XCTAssertEqual(TitanSheet.hardwareNotes(lines(recipe), hardware: .d9).first, "The plan sets up 1 DMX line (1), on XLR. Lights are on line 1.")
+        // Eleven masters: one more than the deck shows.
+        var eleven = ShowRecipe(name: "Eleven")
+        for index in 0 ..< 10 {
+            eleven.add(row("Generic", "Dimmer", "Dimmer", 1, "Kind \(index + 1)", count: 2, firstID: 100 * (index + 1), universe: 1))
+        }
+        XCTAssertTrue(steps(TitanSheet.sheet(eleven), "Group masters")
+            .contains("That's 11 masters, and the deck shows faders 1 to 10. Put the other one on any other fader, the same way. It works on the desk, but the deck won't show it:"))
+    }
+
+    func testUniversesOnlyWithOutputOffIsNoSheet() {
+        var recipe = ShowRecipe(name: "Empty")
+        recipe.bands = RigBand.tvAndFilm
+        recipe.fillBands()
+        XCTAssertNil(TitanSheet.blocker(recipe, RigPlan(recipe)))
+        recipe.parts.output = false
+        XCTAssertEqual(TitanSheet.blocker(recipe, RigPlan(recipe)), "Add some fixtures first.")
+    }
+
+    func testAnEmptyLineAddedByHandSaysToSetItsNumber() {
+        let text = TitanSheet.lineSteps(lines(studioB()), sets: true, hardware: .d9).map(\.text)
+        XCTAssertTrue(text.contains { $0.contains("(the manual doesn't say which number a new line gets, so check it is 17)") })
+        XCTAssertTrue(text.contains("To put an output on a line: click it on the left (for sACN, New Multicast Universe under Streaming ACN, then set Universe with the softkey to the number in the list), then click the line on the right. To take one off: the X beside it."))
+        XCTAssertFalse(TitanSheet.sheet(studioB()).text.contains("Create On Presets"), "that choice is only for a Pearl Expert")
     }
 
     func testMoreMastersThanTheDeckShows() {
@@ -289,7 +423,7 @@ final class TitanSheetTests: XCTestCase {
         let bare = TitanSheet.sheet(recipe)
         XCTAssertEqual(bare.sections.map(\.title),
                        ["Will Titan output it?", "1. Start the show", "2. DMX lines", "3. Patch", "4. Palettes", "5. Save", "Not on this sheet"])
-        XCTAssertEqual(bare.sections[2].steps.last?.text, "Titan has no setting that marks a line wired or wireless.")
+        XCTAssertEqual(bare.sections[2].steps.last?.text, "Avolites' manual shows no setting that marks a line wired or wireless.")
     }
 
     func testWhatStopsASheetAndItsFileName() {
@@ -325,12 +459,12 @@ final class TitanSheetTests: XCTestCase {
         Lines 11-17: sACN 11-17. Wireless CRMX, CRMX transmitter.
     - A new show already has lines 1-16, sent to sACN universes 1-16, with the desk's XLR outputs linked to the first lines, as many as it has. A line can feed more than one output, and they all get the same data.
     - Line 17 isn't in a new show. T3 outputs 16 DMX lines and Titan only adds lines up to that, so leave line 17 out here: nothing is patched on it in this plan.
-    - To put an output on a line: click it on the left (New Multicast Universe under Streaming ACN, for one), then click the line on the right. To take one off: the X beside it.
+    - To put an output on a line: click it on the left (for sACN, New Multicast Universe under Streaming ACN, then set Universe with the softkey to the number in the list), then click the line on the right. To take one off: the X beside it.
     - Click the Cog on Streaming ACN and choose the network adapter the lighting network is on.
-    - Titan has no setting that marks a line wired or wireless. The Wired and Wireless groups in step 4 keep the two apart.
+    - Avolites' manual shows no setting that marks a line wired or wireless. The Wired and Wireless groups in step 4 keep the two apart.
 
     3. PATCH
-    - Before you patch, if you want them: Preset Palettes in User Settings (Create On Workspaces or Create On Presets) has Titan make colour, gobo and position palettes of its own for each fixture you patch. It's off until you switch it on.
+    - Before you patch, if you want them: Preset Palettes in User Settings (Create On Workspaces) has Titan make colour, gobo and position palettes of its own for each fixture you patch. It's off until you switch it on.
     - Press Patch, then Fixtures, and choose the manufacturer, the fixture and the mode from the softkeys. For each block set Address (typed as line.address), User Number and Quantity, then touch an empty Fixture button. Press Exit when the last block is patched.
         6 x ARRI SkyPanel S60-C, mode CCT & RGBW 8 bit, 12 channels. Address 1.1. User Numbers 101-106. Legend Softs.
         8 x Astera Titan Tube, Mode 94 D CCT GM CRO RGB S, 8 channels. Address 11.1. User Numbers 201-208. Legend Tubes.

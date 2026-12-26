@@ -186,7 +186,8 @@ struct HostPatch: Codable, Equatable {
     /// the patch itself.
     let source: String?
     /// When Titan wrote the report, or when its patch last changed over CITP.
-    /// The PC's clock. Nil from a Host that doesn't say.
+    /// A report picked by hand in the Host's window is dated when it was
+    /// picked. The PC's clock. Nil from a Host that doesn't say.
     let written: Date?
     let fixtures: [HostPatchFixture]
     let problem: String?

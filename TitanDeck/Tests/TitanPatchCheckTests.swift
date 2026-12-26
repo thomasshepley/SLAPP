@@ -92,7 +92,7 @@ final class TitanPatchCheckTests: XCTestCase {
         XCTAssertEqual(check.count(.line), 30)
         XCTAssertEqual(check.count(.missing) + check.count(.extra) + check.count(.number), 0)
         XCTAssertEqual(check.shift, TitanPatchCheck.Shift(lines: 1, addresses: 0))
-        XCTAssertEqual(check.shiftNote, "Every light that is out is out by the same amount: 1 DMX line higher on Titan than in the plan.")
+        XCTAssertEqual(check.shiftNote, "Every light that is at another address or on another DMX line is out by the same amount: 1 DMX line higher on Titan than in the plan.")
         XCTAssertEqual(check.verdict, "0 of 30 lights match the plan: 30 on another DMX line.")
         XCTAssertEqual(check.lines(.line).map(\.text), ["Spots 101-130: on another DMX line (101 is at 2.1 on Titan, planned 1.1)."])
         XCTAssertFalse(check.looksCountedFromZero)
@@ -135,7 +135,7 @@ final class TitanPatchCheckTests: XCTestCase {
         let low = TitanPatchCheck(planned: planned(), patched: desk(planned()) { fixture, _ in fixture.address -= 1 })
         XCTAssertEqual(low.shift, TitanPatchCheck.Shift(lines: 0, addresses: -1))
         XCTAssertTrue(low.looksCountedFromZero)
-        XCTAssertEqual(low.shiftNote, "Every light that is out is out by the same amount: 1 address lower on Titan than in the plan. If this list came over CITP, don't repatch yet: TitanDeck Host has to guess whether Titan counts lines and addresses from 0 or from 1 there, and may have guessed wrong. Save a report on Titan and check again.")
+        XCTAssertEqual(low.shiftNote, "Every light that is at another address or on another DMX line is out by the same amount: 1 address lower on Titan than in the plan. If this list came over CITP, don't repatch yet: TitanDeck Host has to guess whether Titan counts lines and addresses from 0 or from 1 there, and may have guessed wrong. Save a report on Titan and check again.")
         // The user's own rig has nothing on line 1: a list that counts lines from 0 reads every line one low.
         let lines = TitanPatchCheck(planned: planned(12, universe: 12), patched: desk(planned(12, universe: 12)) { fixture, _ in fixture.line -= 1 })
         XCTAssertTrue(lines.looksCountedFromZero)
@@ -153,6 +153,65 @@ final class TitanPatchCheckTests: XCTestCase {
                                                            Patched(user: 3, line: 3, address: 20, channels: 20)])
         XCTAssertEqual(check.clashes.count, 1)
         XCTAssertTrue(check.clashes[0].hasPrefix("Titan's 1 and 2 look to share channels at 2.20."))
+    }
+
+    func testFixturesOnEachOtherFurtherAlongAndInAnyOrder() {
+        // 1 covers 1-100: 2 sits inside it and 3 does too, though 2 lies between them.
+        let fixtures = [Patched(user: 1, line: 1, address: 1, channels: 100),
+                        Patched(user: 2, line: 1, address: 10, channels: 5),
+                        Patched(user: 3, line: 1, address: 50, channels: 5)]
+        let check = TitanPatchCheck(planned: [], patched: fixtures)
+        XCTAssertEqual(check.clashes.map { String($0.prefix(48)) },
+                       ["Titan's 1 and 2 look to share channels at 1.10. ", "Titan's 1 and 3 look to share channels at 1.50. "])
+        XCTAssertEqual(TitanPatchCheck(planned: [], patched: fixtures.reversed()).clashes, check.clashes)
+        // Two at one address, sizes unknown: said the same whichever comes first.
+        let same = [Patched(user: 8, line: 2, address: 5), Patched(user: 7, line: 2, address: 5)]
+        XCTAssertEqual(TitanPatchCheck(planned: [], patched: same).clashes, TitanPatchCheck(planned: [], patched: same.reversed()).clashes)
+        XCTAssertEqual(TitanPatchCheck(planned: [], patched: same).clashes.count, 1)
+        XCTAssertFalse(check.clashes.contains { $0.contains("may be parked") }, "the page says a parked fixture may not be in the list")
+    }
+
+    func testTwoRowsWithOneNumberGoByWhereTitanHasIt() {
+        // Spots 101-110 on line 1 and Washes 105-114 on line 2: the plan uses 105-110 twice.
+        var spots = RigRow(maker: "Robe", model: "MegaPointe", mode: "Mode 1", channels: 39, label: "Spots")
+        spots.count = 10; spots.firstID = 101; spots.universe = 1
+        var washes = RigRow(maker: "Robe", model: "Spiider", mode: "Mode 1", channels: 20, label: "Washes")
+        washes.count = 10; washes.firstID = 105; washes.universe = 2
+        var recipe = ShowRecipe(name: "Twice")
+        recipe.add(spots); recipe.add(washes)
+        let planned = TitanPatchCheck.planned(recipe, plan: RigPlan(recipe))
+        XCTAssertEqual(planned.count, 20)
+        // Titan has the washes exactly as planned and no spots.
+        let titan = planned.filter { $0.title == "Washes" }.map { Patched(user: $0.user, line: $0.line, address: $0.address, channels: 20) }
+        let check = TitanPatchCheck(planned: planned, patched: titan)
+        XCTAssertEqual(check.verdict, "10 of 14 lights match the plan: 4 missing.")
+        XCTAssertEqual(check.count(.line), 0, "nothing is on another line: don't tell them to move the washes")
+        XCTAssertEqual(check.lines(.missing).map(\.text), ["Spots 101-104: not in Titan's list. Planned at 1.1 to 1.118."])
+    }
+
+    func testAnotherModeWithTheSameChannelCountIsNamedForItsOwnLights() {
+        let patched = desk(planned(3)) { fixture, index in
+            fixture.channels = 24
+            fixture.mode = index == 0 ? "Mode 2, 24 DMX" : "Mode 3, 24 DMX"
+        }
+        let lines = TitanPatchCheck(planned: planned(3), patched: patched).lines(.channels).map(\.text)
+        guard lines.count == 2 else { return XCTFail("one line for each mode, not \(lines)") }
+        XCTAssertTrue(lines[0].hasPrefix("Spots 101: ") && lines[0].contains("Mode 2, 24 DMX"))
+        XCTAssertTrue(lines[1].hasPrefix("Spots 102-103: ") && lines[1].contains("Mode 3, 24 DMX"))
+    }
+
+    func testOneLightThatDoesNotMatchAndWhatTheShiftNoteCovers() {
+        let one = TitanPatchCheck(planned: planned(1), patched: desk(planned(1)) { fixture, _ in fixture.address += 5 })
+        XCTAssertEqual(one.verdict, "The plan's 1 light doesn't match: 1 at another address.")
+        // Three moved the same way and one missing: the note speaks only for the moved ones.
+        var patched = desk(planned(4)) { fixture, _ in fixture.address += 1 }
+        patched.removeLast()
+        let check = TitanPatchCheck(planned: planned(4), patched: patched)
+        XCTAssertEqual(check.count(.missing), 1)
+        XCTAssertEqual(check.shiftNote?.hasPrefix("Every light that is at another address or on another DMX line is out by the same amount:"), true)
+        // An extra on a planned light's channels: its hint says only what's true of it.
+        XCTAssertEqual(TitanPatchCheck.Kind.extra.hint, "These aren't counted against the match.")
+        XCTAssertEqual(TitanPatchCheck.Kind.missing.hint?.contains("another user number"), true)
     }
 
     func testANumberUsedTwiceCountsOnce() {
