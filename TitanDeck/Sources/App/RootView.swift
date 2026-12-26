@@ -28,7 +28,8 @@ struct RootView: View {
                 .tabItem { Label("Deck", systemImage: "square.grid.3x3.fill") }
                 .tag(AppState.Mode.deck)
 
-            ConsoleView(store: appState.console)
+            ConsoleView(store: appState.console,
+                        titanPatch: { [weak appState] in await appState?.titanPatchForStarter() ?? .noHost })
                 .tabItem { Label("Console", systemImage: "slider.vertical.3") }
                 .tag(AppState.Mode.console)
 

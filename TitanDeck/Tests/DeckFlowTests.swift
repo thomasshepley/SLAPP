@@ -442,4 +442,10 @@ final class DeckSplashTests: XCTestCase {
         XCTAssertEqual(DeckFlow.menuLabel(onPage: keypad, overlay: nil, profile: profile, pageName: "Keypad",
                                           hasSelection: true, selectionText: "901 +8"), "901 +8\nQuick Keys")
     }
+
+    func testTheTitanSheetPointsAtTheDecksOwnPageAndWhites() {
+        XCTAssertEqual(TitanSheet.mastersPage, DeckFlow.mastersTitanPage + 1)
+        XCTAssertEqual(TitanSheet.masterFaders, DeckFlow.masterFaders)
+        XCTAssertEqual(TitanSheet.whites, DeckFlow.cctPresets)
+    }
 }

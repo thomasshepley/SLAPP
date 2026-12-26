@@ -182,9 +182,30 @@ struct HostLevelsExpect: Codable, Equatable {
 /// report (Disk > Reports), with each fixture's intensity channels when the
 /// Host found its personality.
 struct HostPatch: Codable, Equatable {
+    /// A report's file name, or "Titan over CITP (address)" when Titan sent
+    /// the patch itself.
     let source: String?
+    /// When Titan wrote the report, or when its patch last changed over CITP.
+    /// The PC's clock. Nil from a Host that doesn't say.
+    let written: Date?
     let fixtures: [HostPatchFixture]
     let problem: String?
+
+    init(source: String?, written: Date? = nil, fixtures: [HostPatchFixture], problem: String?) {
+        self.source = source
+        self.written = written
+        self.fixtures = fixtures
+        self.problem = problem
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        // A time that can't be read mustn't lose the patch: live levels use it too.
+        written = (try? c.decodeIfPresent(Date.self, forKey: .written)) ?? nil
+        fixtures = try c.decode([HostPatchFixture].self, forKey: .fixtures)
+        problem = try c.decodeIfPresent(String.self, forKey: .problem)
+    }
 }
 
 /// One patched fixture. `universe` is Titan's DMX line (taken as the sACN
