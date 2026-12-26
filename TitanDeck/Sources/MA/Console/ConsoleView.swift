@@ -7,6 +7,8 @@ import SwiftUI
 /// lot on an iPad.
 struct ConsoleView: View {
     @ObservedObject var store: ConsoleStore
+    /// Asks for Avolites Titan's patch, for the Showfile Starter's Titan sheet. AppState hands it down.
+    var titanPatch: TitanPatchReader?
     @AppStorage("console.panel.leading") private var leading = ConsolePanel.screen
     @AppStorage("console.panel.trailing") private var trailing = ConsolePanel.keys
     @AppStorage("console.showSide") private var showSide = true
@@ -53,7 +55,7 @@ struct ConsoleView: View {
             }
         }
         .fullScreenCover(isPresented: $showingStarter) {
-            ShowStarterScreen(store: store)
+            ShowStarterScreen(store: store, titanPatch: titanPatch)
         }
     }
 

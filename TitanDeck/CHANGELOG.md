@@ -7,6 +7,14 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.51.0 - 2026-12-26 - Titan build sheet and patch check
+
+- New in the Showfile Starter: a Titan sheet page. It writes the same show as steps to build by hand on Avolites Titan 19, in Titan's own words: the DMX lines and how each leaves the desk, what to patch where (line.address, user numbers, quantities, legends), the groups as you type them on the keypad, group masters on the faders the deck's MASTERS page reads, and the palettes worth making. Share it as text or as a file.
+- Will Titan output it? Choose what Titan runs on and the sheet says plainly when the plan needs more DMX lines or XLR outputs than it has, by the figures in Avolites' manual. Left on Not sure, it lists which ones fall short.
+- Patch Check: with TitanDeck Host paired, the same page compares Titan's patch with the plan and lists what is missing, on another DMX line or address, under another user number or patched with another channel count, and what Titan has that the plan doesn't.
+- Nothing is sent to Titan. The app can't write a Titan show file and Avolites' manual shows no way for Titan to load a patch list from a file, so the sheet is for whoever is at the desk. The check only reads the list TitanDeck Host already has.
+- The steps are taken from Avolites' Titan 19 manual and haven't been tried one by one on a desk yet. The sheet says so too.
+
 ## 0.50.0 - 2026-12-24 - Read the console's show
 
 - New in the Showfile Starter: Read the Console's Show. With a grandMA3 connected, TitanDeck lists what's in the show that's open on it: the patch and the fixture types in use, universes and their names, the DMX sockets and sACN and Art-Net lines, groups and which are masters, presets by pool, sequences and cue names, macros and their lines, executor pages and layouts.

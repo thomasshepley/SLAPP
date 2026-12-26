@@ -503,6 +503,15 @@ Use onPC, or a console away from a show, with a spare show loaded.
       Reader is still running for more than a moment.
 - [ ] Build with the Showfile Starter, then read the show, then go back to Build: the last build's result and log
       should still be there.
+- [ ] Showfile Starter, Titan sheet (needs no console and no Host): choose what Titan runs on and read Will Titan
+      output it? against what you know of that desk. Share as Text and Share as a File (a .txt named after the
+      show). Look at it on an iPhone and an iPad.
+- [ ] Follow the sheet on Titan for a small show (two kinds of light, one wired, one wireless) and note every step
+      that is wrong, missing or called something else on the desk: softkey names, the DMX Settings steps, group
+      masters on page 60 and their mode. The steps are from the manual and haven't been tried on a desk.
+- [ ] Patch Check with TitanDeck Host paired: with nothing patched, patched as the sheet says, one fixture moved to
+      another address, one renumbered and one extra. Does each list say what is true, and does the date fit the
+      report? Also with no Host paired, and with a Host that has no patch yet.
 - [ ] Showfile Starter, TV & Film with no fixtures: Build, then look in Menu, Output Configuration and Menu, DMX
       Protocols. Note which universe each DMX socket ended up on, and that there are three sACN lines (1-6, 7-10,
       11-17), switched off.

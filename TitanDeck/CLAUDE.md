@@ -73,6 +73,13 @@ briefly when they come up, and keep it conversational.
   Negative. A master's level moves a frame after the command, so read it back in a later call, not the same one.
   Bands are changed through `ShowRecipe.setBands`, which sets up universes that changed band and otherwise only
   changes what changed about the band.
+  **Titan sheet** (`TitanSheet`, `TitanPatchCheck`, `StarterTitanPage`): the same recipe and plan as steps to build
+  by hand on Avolites Titan, and a check of Titan's patch against the plan through the Host's read-only
+  `GET /api/v1/patch`. Nothing is sent to Titan, ever: no show file, no macro, no WebAPI or desk-link call. AppState
+  hands the patch reader down as a closure (`App/StarterTitanPatch.swift`, `App/TitanPatchFromHost.swift`), so the
+  Starter never sees a Host type. Every sentence about Titan on the sheet is from Avolites' Titan 19 manual: check a
+  new one against the manual before adding it, and say on the sheet what the manual doesn't say. The hardware
+  picker's raw values are saved (`starter.titanHardware`): never rename them.
   Types come from the console's libraries (Astera, ARRI and Robe only from the grandMA2 one, where a fixture's modes can
   be spread over files like `titan tube`, `titan tube ` and `titan tube 5`), so it tries each until one has the mode.
 - **A press can open a question** (Store onto something: Overwrite, Merge?), and `Cmd` doesn't return until it's

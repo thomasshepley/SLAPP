@@ -18,6 +18,8 @@ struct ShowStarterView: View {
     var stop: (() async -> Void)?
     /// Runs Lua on the console and gives back its answer (the Show Reader).
     var run: ((String) async throws -> Data)?
+    /// Asks for Avolites Titan's patch (the Titan sheet's Patch Check). Nil where there's nobody to ask.
+    var titanPatch: TitanPatchReader?
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dismiss) private var dismiss
@@ -26,17 +28,19 @@ struct ShowStarterView: View {
     @State private var readingShow = false
 
     init(store: ShowRecipeStore, build: @escaping (String) async throws -> Void, job: ConsoleJob? = nil,
-         connected: Bool, stop: (() async -> Void)? = nil, run: ((String) async throws -> Data)? = nil) {
+         connected: Bool, stop: (() async -> Void)? = nil, run: ((String) async throws -> Data)? = nil,
+         titanPatch: TitanPatchReader? = nil) {
         self.store = store
         self.build = build
         self.job = job
         self.connected = connected
         self.stop = stop
         self.run = run
+        self.titanPatch = titanPatch
     }
 
     enum Page: String, CaseIterable, Identifiable, Hashable {
-        case show, fixtures, universes, parts, build
+        case show, fixtures, universes, parts, build, titan
 
         var id: Self { self }
 
@@ -47,6 +51,7 @@ struct ShowStarterView: View {
             case .universes: "Universes"
             case .parts: "What to build"
             case .build: "Build"
+            case .titan: "Titan sheet"
             }
         }
 
@@ -57,6 +62,7 @@ struct ShowStarterView: View {
             case .universes: "point.3.connected.trianglepath.dotted"
             case .parts: "checklist"
             case .build: "hammer.fill"
+            case .titan: "list.clipboard.fill"
             }
         }
 
@@ -67,6 +73,7 @@ struct ShowStarterView: View {
             case .universes: .blue
             case .parts: .purple
             case .build: .green
+            case .titan: .orange
             }
         }
     }
@@ -169,6 +176,7 @@ struct ShowStarterView: View {
         case .build:
             if job?.name == StarterLua.jobName, job?.running == true { return "Building..." }
             return connected ? "Ready when you are" : "No console, or a USB stick"
+        case .titan: return "For Avolites Titan, by hand"
         }
     }
 
@@ -185,6 +193,7 @@ struct ShowStarterView: View {
         case .universes: StarterUniversesPage(recipe: recipe, plan: plan)
         case .parts: StarterPartsPage(recipe: recipe)
         case .build: StarterBuildPage(recipe: recipe.wrappedValue, plan: plan, build: build, job: job, connected: connected, stop: stop)
+        case .titan: StarterTitanPage(recipe: recipe.wrappedValue, plan: plan, readPatch: titanPatch)
         }
     }
 
@@ -241,7 +250,7 @@ private struct StarterWelcome: View {
                         ToolIcon(symbol: "wand.and.stars", tint: .orange, size: 52)
                         Text("Start a grandMA3 show with the boring part done")
                             .font(.title2.weight(.semibold))
-                        Text("List your fixtures and universes. The console takes your own template show, sets up the universes, patches it all, builds groups, masters, presets, effects, bitmaps, sequences and a layout, and saves it under a new name.")
+                        Text("List your fixtures and universes. The console takes your own template show, sets up the universes, patches it all, builds groups, masters, presets, effects, bitmaps, sequences and a layout, and saves it under a new name. TitanDeck can also write the same show as a sheet to build by hand on Avolites Titan.")
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 6)
