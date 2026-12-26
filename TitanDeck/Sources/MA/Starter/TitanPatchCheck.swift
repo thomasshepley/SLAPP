@@ -202,7 +202,9 @@ struct TitanPatchCheck: Equatable {
             let end = second.address + max(second.channels ?? 1, 1) - 1
             defer { if reach == nil || reach?.fixture.line != second.line || end > (reach?.end ?? 0) { reach = (second, end) } }
             guard let (first, last) = reach, first.line == second.line, first.user != second.user, second.address <= last else { continue }
-            out.append("Titan's \(first.user) and \(second.user) look to share channels at \(place(second.line, second.address)). Titan parks a fixture when another is patched over it, so one of them may be parked, the list may be out of date, or a channel count TitanDeck Host has for them may be wrong. Look in Patch View.")
+            // Two at one address share it whatever their sizes: only one further along can be down to a channel count.
+            let sized = second.address > first.address
+            out.append("Titan's \(first.user) and \(second.user) look to share channels at \(place(second.line, second.address)). Titan parks a fixture when another is patched over it, so one of them may be parked\(sized ? ", the list may be out of date, or a channel count TitanDeck Host has for them may be wrong" : ", or the list may be out of date"). Look in Patch View.")
         }
         return out
     }

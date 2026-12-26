@@ -153,7 +153,10 @@ enum TitanSheet {
         let wanted = onXLR(hardware, lines, moves: moves)
         guard wanted.count > hardware.xlr else { return nil }
         let out = moves ? Set(leftOut(hardware, lines)) : []
-        let over = (wanted.dropFirst(hardware.xlr) + wanted.prefix(hardware.xlr).filter { out.contains($0.number) }).sorted { $0.number < $1.number }
+        // DMX output off: no step moves them, so they stay on the first lines, where a new show has them.
+        let over = moves
+            ? (wanted.dropFirst(hardware.xlr) + wanted.prefix(hardware.xlr).filter { out.contains($0.number) }).sorted { $0.number < $1.number }
+            : wanted.filter { $0.number > hardware.xlr }
         let numbers = over.map(\.number)
         let bare = over.filter { !$0.settings.output.isNetwork }.map(\.number)
         let one = numbers.count == 1
@@ -163,7 +166,17 @@ enum TitanSheet {
         let rest = bare.isEmpty
             ? "The plan also sends \(one ? "it" : "them") over the network."
             : "\(sentence(bare)) \(bare.count == 1 ? "has" : "have") no network output in the plan either."
-        return "\(has), so \(named(numbers)) \(one ? "gets" : "get") none. \(rest)"
+        // DMX output off: say where they are, as the count alone doesn't single these lines out.
+        let stay = moves || hardware.xlr == 0 ? ","
+            : ". A new show puts \(hardware.xlr == 1 ? "it on line 1" : "them on lines 1-\(hardware.xlr)") and this sheet doesn't move \(hardware.xlr == 1 ? "it" : "them"),"
+        // A line the sheet leaves out gets none whatever the count, so the count isn't given as the reason for it.
+        let gone = numbers.filter { out.contains($0) }
+        guard !gone.isEmpty, hardware.xlr > 0 else { return "\(has)\(stay) so \(named(numbers)) \(one ? "gets" : "get") none. \(rest)" }
+        let left = "the DMX lines step leaves \(gone.count == 1 ? "it" : "them") out of the show."
+        let short = numbers.filter { !gone.contains($0) }
+        return short.isEmpty
+            ? "\(has). \(sentence(numbers)) \(one ? "gets" : "get") none: \(left) \(rest)"
+            : "\(has), so \(named(short)) \(short.count == 1 ? "gets" : "get") none. \(sentence(gone)) \(gone.count == 1 ? "gets" : "get") none either: \(left) \(rest)"
     }
 
     /// What one piece of hardware can't do with the plan. None: by the
@@ -488,8 +501,8 @@ enum TitanSheet {
 
     /// Why there's no sheet to make yet.
     static func blocker(_ recipe: ShowRecipe, _ plan: RigPlan) -> String? {
-        if lines(plan).isEmpty { return "Add some fixtures first." }
         if !plan.problems.isEmpty { return "Put right what's in red on the Build page first." }
+        if lines(plan).isEmpty { return "Add some fixtures first." }
         if !recipe.parts.output, plan.rows.allSatisfy(\.units.isEmpty) { return "Add some fixtures first." }
         return nil
     }

@@ -167,7 +167,8 @@ final class TitanPatchCheckTests: XCTestCase {
         // Two at one address, sizes unknown: said the same whichever comes first.
         let same = [Patched(user: 8, line: 2, address: 5), Patched(user: 7, line: 2, address: 5)]
         XCTAssertEqual(TitanPatchCheck(planned: [], patched: same).clashes, TitanPatchCheck(planned: [], patched: same.reversed()).clashes)
-        XCTAssertEqual(TitanPatchCheck(planned: [], patched: same).clashes.count, 1)
+        XCTAssertEqual(TitanPatchCheck(planned: [], patched: same).clashes,
+                       ["Titan's 7 and 8 look to share channels at 2.5. Titan parks a fixture when another is patched over it, so one of them may be parked, or the list may be out of date. Look in Patch View."])
         XCTAssertTrue(check.clashes.allSatisfy { $0.hasSuffix("so one of them may be parked, the list may be out of date, or a channel count TitanDeck Host has for them may be wrong. Look in Patch View.") })
     }
 

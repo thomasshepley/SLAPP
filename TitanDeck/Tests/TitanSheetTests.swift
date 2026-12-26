@@ -250,8 +250,8 @@ final class TitanSheetTests: XCTestCase {
         recipe.bands = [band(20, 25, socket: true)]
         recipe.fillBands()
         recipe.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 1, universe: 22))
-        XCTAssertEqual(TitanSheet.xlrNote(.t2, lines: lines(recipe))?.hasPrefix("T2 has 2 XLR outputs and the plan puts 6 lines on XLR, so lines 20, 21 and 23-25 get none."), true)
-        XCTAssertEqual(TitanSheet.xlrNote(.t1, lines: lines(recipe))?.hasPrefix("T1 has 1 XLR output and the plan puts 6 lines on XLR, so lines 20, 21 and 23-25 get none."), true)
+        XCTAssertEqual(TitanSheet.xlrNote(.t2, lines: lines(recipe))?.hasPrefix("T2 has 2 XLR outputs and the plan puts 6 lines on XLR. Lines 20, 21 and 23-25 get none: the DMX lines step leaves them out of the show."), true)
+        XCTAssertEqual(TitanSheet.xlrNote(.t1, lines: lines(recipe))?.hasPrefix("T1 has 1 XLR output and the plan puts 6 lines on XLR. Lines 20, 21 and 23-25 get none: the DMX lines step leaves them out of the show."), true)
         // The TV & Film bands with lights on 5 and 6 only: those two keep their XLR.
         var film = ShowRecipe(name: "Film")
         film.bands = RigBand.tvAndFilm
@@ -281,7 +281,7 @@ final class TitanSheetTests: XCTestCase {
         XCTAssertTrue(t3.text.contains("so leave lines 17 and 18 out here"))
         XCTAssertFalse(t3.text.contains("A new show puts the XLR output"))
         let t1 = sheet([band(1, 1), band(17, 18, socket: true)], lightsOn: 1, .t1)
-        XCTAssertTrue(steps(t1, "Will Titan output it?").contains { $0.contains("so lines 17 and 18 get none") })
+        XCTAssertTrue(steps(t1, "Will Titan output it?").contains { $0.contains("Lines 17 and 18 get none: the DMX lines step leaves them out of the show.") })
         XCTAssertFalse(t1.text.contains("A new show puts the XLR output"))
         // One XLR output, and it's wanted on line 2.
         let one = sheet([band(2, 2, socket: true)], lightsOn: 2, .t1)
@@ -297,8 +297,19 @@ final class TitanSheetTests: XCTestCase {
         film.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 11, universe: 6))
         film.parts.output = false
         let off = TitanSheet.sheet(film, hardware: .quartz)
-        XCTAssertTrue(steps(off, "Will Titan output it?").contains { $0.contains("so lines 5 and 6 get none") })
-        XCTAssertFalse(off.text.contains("A new show puts the XLR output"))
+        XCTAssertTrue(steps(off, "Will Titan output it?").contains("Quartz has 4 XLR outputs and the plan puts 6 lines on XLR. A new show puts them on lines 1-4 and this sheet doesn't move them, so lines 5 and 6 get none. The plan also sends them over the network."))
+        XCTAssertFalse(steps(off, "DMX lines").contains { $0.contains("A new show puts the XLR output") })
+        // And it's where a new show has them that counts, not which of the plan's lines come first.
+        let offHigh = sheet([band(20, 25, socket: true)], lightsOn: 22, .t2, output: false)
+        XCTAssertTrue(steps(offHigh, "Will Titan output it?").contains { $0.contains("A new show puts them on lines 1-2 and this sheet doesn't move them, so lines 20-25 get none.") })
+        // Some get none for the count, one because the sheet leaves it out: each has its own reason.
+        var mixed = ShowRecipe(name: "Mixed")
+        mixed.bands = [band(1, 6, socket: true), band(17, 17, socket: true)]
+        mixed.fillBands()
+        mixed.add(row("Generic", "Dimmer", "Dimmer", 1, "Dims", count: 4, firstID: 1, universe: 5))
+        mixed.add(row("Astera", "Titan Tube", "Mode 94", 8, "Tubes", count: 4, firstID: 11, universe: 6))
+        XCTAssertEqual(TitanSheet.xlrNote(.t3, lines: lines(mixed)),
+                       "T3 has 4 XLR outputs and the plan puts 7 lines on XLR, so lines 3 and 4 get none. Line 17 gets none either: the DMX lines step leaves it out of the show. The plan also sends them over the network.")
     }
 
     func testSmallThingsFromTheSecondReview() {
@@ -309,6 +320,12 @@ final class TitanSheetTests: XCTestCase {
         red.add(row("Robe", "MegaPointe", "Mode 1", 39, "Spots", count: 1, firstID: 1, universe: 1, address: 500))
         red.parts.output = false
         XCTAssertEqual(TitanSheet.blocker(red, RigPlan(red)), "Put right what's in red on the Build page first.")
+        // The same with no universes set up, where a row in red puts no line in the plan.
+        red.bands = []
+        XCTAssertEqual(TitanSheet.blocker(red, RigPlan(red)), "Put right what's in red on the Build page first.")
+        red.parts.output = true
+        XCTAssertEqual(TitanSheet.blocker(red, RigPlan(red)), "Put right what's in red on the Build page first.")
+        XCTAssertEqual(TitanSheet.blocker(ShowRecipe(name: "None"), RigPlan(ShowRecipe(name: "None"))), "Add some fixtures first.")
         // One line and no lights.
         var bare = ShowRecipe(name: "Bare")
         bare.bands = [band(3, 3, socket: true)]
