@@ -16,19 +16,23 @@ struct ShowStarterView: View {
     var connected: Bool
     /// Asks the console to stop building.
     var stop: (() async -> Void)?
+    /// Runs Lua on the console and gives back its answer (the Show Reader).
+    var run: ((String) async throws -> Data)?
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dismiss) private var dismiss
     @State private var page: Page?
     @State private var confirmDelete = false
+    @State private var readingShow = false
 
     init(store: ShowRecipeStore, build: @escaping (String) async throws -> Void, job: ConsoleJob? = nil,
-         connected: Bool, stop: (() async -> Void)? = nil) {
+         connected: Bool, stop: (() async -> Void)? = nil, run: ((String) async throws -> Data)? = nil) {
         self.store = store
         self.build = build
         self.job = job
         self.connected = connected
         self.stop = stop
+        self.run = run
     }
 
     enum Page: String, CaseIterable, Identifiable, Hashable {
@@ -68,10 +72,17 @@ struct ShowStarterView: View {
     }
 
     var body: some View {
-        if store.selected == nil {
-            StarterWelcome(store: store)
-        } else {
-            pages
+        Group {
+            if store.selected == nil {
+                StarterWelcome(store: store, read: run == nil ? nil : { readingShow = true })
+            } else {
+                pages
+            }
+        }
+        .sheet(isPresented: $readingShow) {
+            if let run {
+                ShowReaderPage(run: run, connected: connected)
+            }
         }
     }
 
@@ -190,6 +201,10 @@ struct ShowStarterView: View {
             Menu("New Show", systemImage: "plus") { NewShowButtons(store: store) }
             Button("Duplicate", systemImage: "plus.square.on.square") { store.duplicate(recipe.wrappedValue) }
             Button("Delete...", systemImage: "trash", role: .destructive) { confirmDelete = true }
+            if run != nil {
+                Divider()
+                Button("Read the Console's Show", systemImage: "doc.text.magnifyingglass") { readingShow = true }
+            }
         }
     }
 }
@@ -214,6 +229,8 @@ private struct NewShowButtons: View {
 /// Before there's a show: what this is, and somewhere to start.
 private struct StarterWelcome: View {
     @ObservedObject var store: ShowRecipeStore
+    /// Opens the Show Reader, where there's a console to ask.
+    var read: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -242,6 +259,11 @@ private struct StarterWelcome: View {
                         start(example.title, example.detail, example.symbol) { example.recipe(from: CompanionLibrary.shared) }
                     }
                 }
+                if let read {
+                    Section("Or see what's in a show you already have") {
+                        row("Read the console's show", "Lists its patch, groups, presets, pages and more. Only reads", "doc.text.magnifyingglass", action: read)
+                    }
+                }
             }
             .navigationTitle("Showfile Starter")
             .navigationBarTitleDisplayMode(.inline)
@@ -254,7 +276,11 @@ private struct StarterWelcome: View {
     }
 
     private func start(_ title: String, _ detail: String, _ symbol: String, make: @escaping () -> ShowRecipe) -> some View {
-        Button { store.add(make()) } label: {
+        row(title, detail, symbol) { store.add(make()) }
+    }
+
+    private func row(_ title: String, _ detail: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
                 ToolIcon(symbol: symbol, tint: .orange, size: 34)
                 VStack(alignment: .leading, spacing: 2) {

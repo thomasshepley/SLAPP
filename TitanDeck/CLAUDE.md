@@ -37,6 +37,21 @@ briefly when they come up, and keep it conversational.
 - **Found on the real onPC 2.5.1.1** (Windows): it runs Lua 5.5 (CI has 5.4: a loop variable can't be assigned to). A
   plain `socket.udp()` opens an IPv6 port there and never hears the app, so boot.lua uses `udp4()`. An OSC command of
   2000 bytes runs, one of 4000 silently doesn't. The mock has the first two quirks; keep adding them as they're found.
+- **Show Reader** (`MA/Starter/ShowReader.swift`, `Resources/MA3/reader.lua`): lists what's in the show open on the
+  console, to look through and share. reader.lua only reads: no `Cmd`, no `Set`, nothing selected or stored, and
+  `reader-test.lua` fails if it does. It runs as a long job (`D.start`), keeps its answer as JSON text in `D.shown`,
+  and the app fetches that in 4400-byte pieces with `MA3Link.runData` (bytes, since a piece can end mid-letter).
+  `ConsoleShow` reads the answer loosely: `D.json` writes an empty table as `[]`, whatever it was meant to be.
+  Each reading has an id (`D.shownFor`): state, pieces and the ending Lua do nothing for another reading's, so two
+  devices never mix, and `ShowReader.read` always ends its own on the console (Stop, closing the screen, giving up).
+  It never sends the link's global `stop`, which would stop a Starter build. The state look stamps `D.shownAt`; a
+  reader nobody has looked at for 8 seconds (the iPad asleep or off the network) ends itself and keeps nothing. A
+  start refused with "Show Reader is still running." is asked again a few times, and the screen makes a new read
+  wait for the stopped one to have ended. The reader puts back the job that was
+  there (`D.job`), so a build's log survives a read. Text is cut on a whole letter and written as JSON a table at a
+  time between pauses. `Used` on a universe, type or mode is a count of fixtures, not channels. Only the selected
+  data pool is read, and the screen says so. Lua sent in parts is kept per device (`ops.put`/`ops.run` in core.lua;
+  boot.lua's shared lot is only used until core is up), and `runData` sends one upload at a time.
 - **Showfile Starter** (`MA/Starter/`, `Resources/MA3/starter.lua`): the app plans the rig (`RigPlan`), writes a recipe
   into starter-live.lua (over the link) or starter-plugin.lua (USB stick), and the console builds it as a long job
   (`D.start`, in a Timer of its own: a command after a pause in a coroutine we made

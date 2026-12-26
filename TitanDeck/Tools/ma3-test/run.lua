@@ -47,6 +47,18 @@ check('hi', k == 'ok' and v == '0 8800', v)
 check('a stranger gets no answer', send('hi', '', 'nope') == nil)
 check('replies go back to the sender', (function() send('hi') return M.outbox[1][2] == '10.0.0.9' and M.outbox[1][3] == 5000 end)())
 
+-- The first part can be the last to arrive (lost on the Wi-Fi, sent again):
+-- the ones that came before it are kept. Through the loader's own put.
+send('put', '2 3 "kept"')
+send('put', '3 3  .. "!"')
+send('put', '1 3 return ')
+k, v = send('run', '3')
+check('the loader keeps parts that came before the first', k == 'ok' and v == 'kept!', v)
+send('put', '1 2 return "sh')
+send('put', '2 2 orter"')
+k, v = send('run', '2')
+check('and starts afresh for a different length', k == 'ok' and v == 'shorter', v)
+
 -- core.lua in parts, as the app sends it, the last two out of order.
 local core, parts = read('core.lua'), {}
 for i = 1, #core, 1100 do parts[#parts + 1] = core:sub(i, i + 1099) end
@@ -59,6 +71,27 @@ k, v = send('run', #parts)
 check('run', k == 'ok' and v == '1', v)
 k, v = send('hi')
 check('hi says the version', v == '1 8800', v)
+
+-- two devices sending Lua at once: each runs its own
+send('put', '1 2 return ', 'abc123')
+send('put', '1 1 return "second"', 'def456')
+send('put', '2 2 "first"', 'abc123')
+k, v = send('run', '2', 'abc123')
+check('a device runs its own parts', k == 'ok' and v == 'first', v)
+k, v = send('run', '1', 'def456')
+check('and so does the other', k == 'ok' and v == 'second', v)
+k, v = send('run', '1', 'abc123')
+check('parts are used once', k == 'no' and v:find('part 1 missing'), v)
+send('put', '2 3 "kept"', 'abc123')
+send('put', '3 3  .. "!"', 'abc123')
+send('put', '1 3 return ', 'abc123')
+k, v = send('run', '3', 'abc123')
+check('parts that came before the first are kept', k == 'ok' and v == 'kept!', v)
+send('put', '1 3 return ', 'abc123')
+send('put', '1 2 return "sh', 'abc123')
+send('put', '2 2 orter"', 'abc123')
+k, v = send('run', '2', 'abc123')
+check('a lot given up on is not mixed into the next', k == 'ok' and v == 'shorter', v)
 
 -- the same message twice (Wi-Fi lost the reply) runs once
 M.ran = {}

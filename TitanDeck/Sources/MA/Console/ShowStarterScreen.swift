@@ -8,7 +8,7 @@ struct ShowStarterScreen: View {
     var body: some View {
         ShowStarterView(store: recipes, build: { try await store.build($0) }, job: store.job,
                         connected: store.state.isConnected && store.kind == .ma3,
-                        stop: { await store.stopBuilding() })
+                        stop: { await store.stopBuilding() }, run: { try await store.run($0) })
             .onAppear { store.show([.job]) }
             .onDisappear { store.hide([.job]) }
     }

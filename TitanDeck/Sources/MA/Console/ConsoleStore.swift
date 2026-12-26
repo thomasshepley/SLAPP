@@ -237,6 +237,12 @@ final class ConsoleStore: ObservableObject {
         _ = try await link.run(lua)
     }
 
+    /// Lua run on a grandMA3, and what it answered (the Show Reader).
+    func run(_ lua: String) async throws -> Data {
+        guard let link = link as? MA3Link, state.isConnected else { throw ConsoleError("Connect to a grandMA3 first.") }
+        return try await link.runData(lua)
+    }
+
     func answer(_ question: String, with button: String) {
         guard let link = link as? MA3Link else { return }
         Task {
