@@ -127,8 +127,6 @@ public static class TitanRecipes
     /// <summary>How the Host goes about TitanDeck's CLEAR.</summary>
     public enum ClearPlan
     {
-        /// The desk has nothing selected (CITP): nothing to do.
-        AlreadyClear,
         /// Tell Titan over CITP that nothing is selected, as Capture would.
         CitpClear,
         /// No CITP link: only the WebAPI's clears.
@@ -136,14 +134,15 @@ public static class TitanRecipes
     }
 
     /// <summary>
-    /// The CITP clear when CITP is linked and shows the desk has a selection
-    /// (it's also how the result is checked). Host 0.14.1-0.14.3 typed Alt+C
+    /// The CITP clear whenever CITP is linked, even when the Host's copy of the
+    /// selection is empty: the copy can be wrong (a fixture with no user number
+    /// or missing from Titan's list, a link that has only just come back), and
+    /// until 0.21.1 CLEAR then answered "nothing to clear" and sent nothing.
+    /// Clearing an empty selection does nothing. Host 0.14.1-0.14.3 typed Alt+C
     /// on the desk instead; on Titan 19 it didn't clear the selection.
     /// </summary>
-    public static ClearPlan PlanClear(bool citpLinked, int deskSelected) =>
-        !citpLinked ? ClearPlan.WebApiOnly
-        : deskSelected == 0 ? ClearPlan.AlreadyClear
-        : ClearPlan.CitpClear;
+    public static ClearPlan PlanClear(bool citpLinked) =>
+        citpLinked ? ClearPlan.CitpClear : ClearPlan.WebApiOnly;
 
     /// <summary>Clears the selection for every user, the desk's included, and never a programmer.</summary>
     public static IReadOnlyList<TitanAttempt> ClearSelectionAttempts() =>

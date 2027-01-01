@@ -11,7 +11,6 @@ struct DeckKeyGrid: View {
     let columns: Int
     let side: Double
     var spacing: Double = OnScreenDeckLayout.spacing
-    @State private var pressedKey: Int?
     @State private var pressCount = 0
 
     var body: some View {
@@ -34,34 +33,54 @@ struct DeckKeyGrid: View {
             .aspectRatio(1, contentMode: .fit)
             .frame(width: CGFloat(side), height: CGFloat(side))
             .clipShape(RoundedRectangle(cornerRadius: min(12, CGFloat(side) * 0.12), style: .continuous))
-            .scaleEffect(pressedKey == index ? 0.94 : 1)
-            .animation(.snappy(duration: 0.12), value: pressedKey)
             .opacity(key == nil ? 0.25 : 1)
-            .gesture(pressGesture(index: index, enabled: key?.action != nil))
+            .modifier(KeyPress(enabled: key?.action != nil) { pressed in
+                if pressed { pressCount += 1 }
+                deck.pressOnScreenKey(index, pressed: pressed)
+            })
             .accessibilityElement()
             .accessibilityLabel(key.map { $0.label.replacingOccurrences(of: "\n", with: " ") } ?? "Empty key")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { press(index) }
     }
 
-    /// Down on touch, up on release - so a Go key behaves like the hardware.
-    private func pressGesture(index: Int, enabled: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { _ in
-                guard enabled, pressedKey != index else { return }
-                pressedKey = index
-                pressCount += 1
-                deck.pressOnScreenKey(index, pressed: true)
-            }
-            .onEnded { _ in
-                guard pressedKey == index else { return }
-                pressedKey = nil
-                deck.pressOnScreenKey(index, pressed: false)
-            }
-    }
-
     private func press(_ index: Int) {
         deck.pressOnScreenKey(index, pressed: true)
         deck.pressOnScreenKey(index, pressed: false)
+    }
+}
+
+/// Down on touch, up on release, so a Go key behaves like the hardware. Each
+/// key keeps its own press: a second finger on another key, a touch iOS takes
+/// over or a grid that goes away still lets go of the first (0.51.1; a Hold
+/// for 0% could miss its release).
+private struct KeyPress: ViewModifier {
+    let enabled: Bool
+    let onPress: (Bool) -> Void
+    @State private var isDown = false
+    /// Goes back to false when the touch ends or is cancelled (onEnded only says ended).
+    @GestureState private var isTouching = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(isDown ? 0.94 : 1)
+            .animation(.snappy(duration: 0.12), value: isDown)
+            .gesture(DragGesture(minimumDistance: 0).updating($isTouching) { _, touching, _ in touching = true })
+            .onChange(of: isTouching) { _, touching in
+                if touching { down() } else { up() }
+            }
+            .onDisappear { up() }
+    }
+
+    private func down() {
+        guard enabled, !isDown else { return }
+        isDown = true
+        onPress(true)
+    }
+
+    private func up() {
+        guard isDown else { return }
+        isDown = false
+        onPress(false)
     }
 }

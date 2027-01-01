@@ -271,7 +271,7 @@ final class AppState: ObservableObject {
             }
         }
         deskLink.onSelection = { [weak self] fixtures in
-            self?.deck.setDeskSelection(fixtures)
+            self?.deskSelected(fixtures)
         }
         deskLink.onLinkChange = { [weak self] linked in
             guard let self else { return }
@@ -300,6 +300,7 @@ final class AppState: ObservableObject {
                     await self.refreshCurrentKelvin()
                 }
             }
+            self.stopFadeForNewSelection()
             self.intensity.setFixtures(fixtures)
             self.showTypedLevel()
             // Typed on the desk: the deck's WebAPI user selects the same fixtures,
@@ -311,7 +312,7 @@ final class AppState: ObservableObject {
             }
         }
         intensity.onLevel = { [weak self] level in
-            self?.deck.setLiveLevel(level)
+            self?.liveLevelRead(level)
         }
         deskLink.setHost(titanHost)
         playbackState.start(client: titan) { [weak self] in
@@ -335,6 +336,10 @@ final class AppState: ObservableObject {
         case .background:
             wasBackgrounded = true
             console.background()
+            // A key-up won't reach a suspended app: let go of a held Hold for
+            // 0% now, and stay awake until the lights are back.
+            deck.releaseHeldFlash()
+            finishTypingInBackground()
             connectionLog.record(.app, .info, "Went to background")
             Log.deck("App went to background - Stream Deck keys are inactive until it returns")
         case .active:
@@ -347,6 +352,22 @@ final class AppState: ObservableObject {
             localNetwork.check()
         default:
             break
+        }
+    }
+
+    /// Asks iOS for the few seconds it takes to type what's still waiting.
+    private func finishTypingInBackground() {
+        guard let typing = deskTyping else { return }
+        var id = UIBackgroundTaskIdentifier.invalid
+        let end = {
+            guard id != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(id)
+            id = .invalid
+        }
+        id = UIApplication.shared.beginBackgroundTask(withName: "Desk typing", expirationHandler: end)
+        Task {
+            await typing.value
+            end()
         }
     }
 
@@ -377,57 +398,177 @@ final class AppState: ObservableObject {
     /// A typed selection has been seen arriving over CITP, so one that
     /// doesn't arrive is worth a red key (never before it's known to work).
     private var citpConfirmsTyping = false
-    /// A key press waiting to be typed on the desk.
+    /// Something waiting for its turn at the desk: a key press to type, or
+    /// (`job`) anything else that has to keep its place among them.
     private struct DeskPress {
         let action: TitanAction
-        let keys: [String]
-        let keypadLine: UUID?
-        let keyIndex: Int?
+        var keys: [String] = []
+        var keypadLine: UUID?
+        var keyIndex: Int?
         /// Done through Titan's WebAPI instead when it can't be typed (RIG's
         /// keys with no Host or remote desktop to type them).
         var webAPIIfNotTyped = false
+        /// It names fixtures, so what comes after acts on them.
+        var selects = false
+        /// Only a level, for whatever is selected: dropped when the selection
+        /// before it was refused.
+        var levelOnly = false
+        /// Worked out from the level before it: dropped when that was refused.
+        var relative = false
+        /// A step of a faded Hold for 0%: dropped when the fade is stopped.
+        var isFade = false
+        /// The hold whose press this is.
+        var hold: UUID?
         /// A whole keypad line (0.45): typed in a request of its own, and its
         /// result goes here rather than to the key.
         var answer: ((TitanResult) -> Void)?
+        /// Told how it went, as well as the key.
+        var answered: ((TitanResult) -> Void)?
+        /// CLEAR, or putting lights back after Hold for 0%: run in its turn,
+        /// so it can't overtake a line still being typed (0.51.1).
+        var job: (() async -> Void)?
     }
     /// Presses waiting for the desk, in the order pressed.
     private var deskPresses: [DeskPress] = []
     /// Typing what's waiting; nil when there's nothing to type.
     private var deskTyping: Task<Void, Never>?
-    /// The level (0-1) a desk-typed hold-for-0% puts back when let go.
-    private var flashRestore: Double?
-    /// A faded flash being typed on the desk in steps, and the last level
-    /// (0-1) it typed, so letting go mid-fade fades back up from there.
+    /// Holds for 0% typed on the desk whose lights aren't confirmed back yet,
+    /// and the one whose key is down.
+    private var holds: [UUID: DeskHold] = [:]
+    private var activeHold: UUID?
+    /// The hold being faded in steps, and which way.
+    private var fading: (hold: UUID, up: Bool)?
+    /// What a hold-for-0% through the WebAPI puts back when let go.
+    private var flashRestore: (level: Double, fixtures: [Int])?
+    /// A faded flash being sent in steps, and the last level (0-1) it sent,
+    /// so letting go mid-fade fades back up from there.
     private var flashRamp: Task<Void, Never>?
     private var rampLevel: Double?
-    /// The level last typed on the desk for a selection, for quick nudges in a
-    /// row (the sACN reading takes a moment to catch up) and for when there's
-    /// no live reading at all.
-    private var typedLevel: (level: Double, at: Date, fixtures: [Int])?
+    /// Levels pressed on the deck that the desk hasn't confirmed yet.
+    private var pendingLevels = PendingLevels()
+    /// What the desk has selected, as last typed there or heard over CITP.
+    /// The deck's own selection runs ahead of it while a line is on its way.
+    private var selectedOnDesk: [Int] = []
+    private var echoes = SelectionEchoes()
+    private var selectionRecheck: Task<Void, Never>?
+    /// The desk's selection didn't clear, so a CLEAR pressed meanwhile for the
+    /// programmers mustn't go ahead: it was meant for the selection.
+    private var selectionClearFailed = false
+    /// The level last set for a selection, and whether the live reading has
+    /// got there since. Until it has (or a few seconds on), the reading is
+    /// behind, or isn't this level at all (a master below full).
+    private var typedLevel: (level: Double, at: Date, fixtures: [Int], seenLive: Bool)?
+    /// A little after `IntensityReader.followDelay`, which drops a reading that never follows.
+    private static let liveCatchesUp: TimeInterval = 3.5
     /// Levels and CCTs the deck has set in its WebAPI programmer, per
     /// fixture (0.44.1), so they show again when a fixture is reselected.
     private var programmer = DeckProgrammer()
 
-    /// The selected fixtures' level now: what was just typed, else the live
-    /// reading (sACN, with the patch from Titan over CITP or a report), else
-    /// whatever the deck last typed for this same selection.
+    /// A fixture's level now: on its way to the desk, or held at 0% (then what
+    /// it goes back to), else what was just set, else the live reading (sACN),
+    /// else whatever the deck last set on it.
+    /// - Parameter live: false for what the deck itself set, without the reading.
+    private func level(of fixture: Int, live: Bool = true) -> Double? {
+        if let level = pendingLevels.level(of: fixture) { return level }
+        if let level = holds.values.lazy.filter({ !$0.isOwed }).compactMap({ $0.levels[fixture] }).first { return level }
+        if let typedLevel, typedLevel.fixtures.contains(fixture),
+           !live || (!typedLevel.seenLive && Date().timeIntervalSince(typedLevel.at) < Self.liveCatchesUp) {
+            return typedLevel.level
+        }
+        if live, let first = deck.liveLevel {
+            if fixture == deck.selectedFixtures.first { return first }
+            if let level = intensity.levels[fixture] { return level }
+        }
+        return programmer.level(for: [fixture])
+    }
+
+    /// The selected fixtures' level now, for a nudge: the first one's when
+    /// live readings say they differ, nil when they differ without one.
     private var currentLevel: Double? {
-        let typed: (level: Double, at: Date, fixtures: [Int])? =
-            typedLevel.flatMap { Set($0.fixtures) == Set(deck.selectedFixtures) ? $0 : nil }
-        if let typed, Date().timeIntervalSince(typed.at) < 2 { return typed.level }
-        return deck.liveLevel ?? typed?.level ?? programmer.level(for: deck.selectedFixtures)
+        let levels = deck.selectedFixtures.map { level(of: $0) }
+        guard let first = levels.first else { return nil }
+        return levels.allSatisfy { $0 == first } || deck.liveLevel != nil ? first : nil
     }
 
     private func rememberTyped(_ level: Double, fixtures: [Int]? = nil) {
-        typedLevel = (level, Date(), fixtures ?? deck.selectedFixtures)
+        typedLevel = (level, Date(), fixtures ?? deck.selectedFixtures, false)
         showTypedLevel()
     }
 
-    /// The flash key shows the level last typed for this selection when
+    /// A level is on its way to the desk: the next key works from it.
+    private func expectLevel(_ level: Double, for fixtures: [Int]) -> Int {
+        defer { showTypedLevel() }
+        return pendingLevels.add(level, for: fixtures)
+    }
+
+    /// The desk took that level, or refused it (then it never was).
+    private func levelAnswered(_ id: Int, ok: Bool) {
+        guard let change = pendingLevels.answered(id) else { return }
+        if ok {
+            programmer.setLevel(change.level, for: change.fixtures)
+            for hold in holds.keys { holds[hold]?.set(change.level, for: change.fixtures) }
+            rememberTyped(change.level, fixtures: change.fixtures)
+            if Set(change.fixtures) == Set(deck.selectedFixtures) { intensity.deckSet(level: change.level) }
+        }
+        showTypedLevel()
+    }
+
+    private func liveLevelRead(_ level: Double?) {
+        if let level, let typed = typedLevel, let first = deck.selectedFixtures.first, typed.fixtures.contains(first),
+           abs(typed.level - level) < 0.006 {
+            typedLevel?.seenLive = true
+        }
+        deck.setLiveLevel(level)
+    }
+
+    /// The flash key shows the level last set for this selection when
     /// there's no live reading.
     private func showTypedLevel() {
-        deck.typedLevel = typedLevel.flatMap { Set($0.fixtures) == Set(deck.selectedFixtures) ? $0.level : nil }
-            ?? programmer.level(for: deck.selectedFixtures)
+        if let activeHold, let hold = holds[activeHold], hold.isSame(as: deck.selectedFixtures) {
+            deck.typedLevel = 0
+            return
+        }
+        let levels = deck.selectedFixtures.map { level(of: $0, live: false) }
+        deck.typedLevel = levels.first.flatMap { first in levels.allSatisfy { $0 == first } ? first : nil }
+    }
+
+    // MARK: - The desk's selection
+
+    /// The desk's selection changed (desk link). One of the deck's own coming
+    /// back after a newer one is on its way is left alone.
+    private func deskSelected(_ fixtures: [Int]) {
+        guard !echoes.isStale(fixtures) else {
+            // In case it was the desk after all: look again once it's settled.
+            selectionRecheck?.cancel()
+            selectionRecheck = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(SelectionEchoes.window + 0.3))
+                guard !Task.isCancelled, let self, self.deskLink.isLinked, !self.echoes.isWaiting,
+                      Set(self.deskLink.selection) != Set(self.deck.selectedFixtures) else { return }
+                self.followDesk(self.deskLink.selection)
+            }
+            return
+        }
+        followDesk(fixtures)
+    }
+
+    private func followDesk(_ fixtures: [Int]) {
+        guard deck.deskLinked else { return }
+        selectedOnDesk = fixtures
+        selectionClearFailed = false
+        deck.setDeskSelection(fixtures)
+    }
+
+    /// Runs a line that selects fixtures, keeping track of what the desk has.
+    private func selectionAnswered(_ echo: Int, _ fixtures: [Int], ok: Bool) {
+        if ok {
+            echoes.landed(echo)
+            selectedOnDesk = fixtures
+            selectionClearFailed = false
+        } else {
+            echoes.failed(echo)
+            // Back to what the desk has, unless something newer was picked.
+            if Set(deck.selectedFixtures) == Set(fixtures) { deck.restoreSelection(selectedOnDesk) }
+        }
     }
 
     func fire(_ action: TitanAction, fromKey keyIndex: Int? = nil) {
@@ -436,49 +577,46 @@ final class AppState: ObservableObject {
         intensity.deckWillSend(action)
         // A flash or fade moves the level on purpose: nothing to check it against.
         if case .dimmerFlash = action { intensity.cancelFollowCheck() }
-        keypad.problem = nil
+        // Letting go of Hold for 0% isn't a new press: why it was refused stays up.
+        var isRelease = false
+        if case .dimmerFlash(down: false, seconds: _) = action { isRelease = true }
+        if !isRelease { keypad.problem = nil }
+        if case .dimmerFlash(down: false, let seconds) = action, let activeHold {
+            letGo(of: activeHold, action, seconds: seconds, keyIndex: keyIndex)
+            return
+        }
         // Decided once per press: typed on the desk, or through the WebAPI.
         let keypadTypesOnDesk = self.keypadTypesOnDesk
         if keypadTypesOnDesk {
+            if changesSelectionOrLevel(action, typing: typing) { finishFadeUp() }
             if runKeypadOnDesk(action, typing: typing, keypadLine: keypadLine, keyIndex: keyIndex) { return }
         } else if runKeypad(action, typing: typing, keypadLine: keypadLine, keyIndex: keyIndex) {
             return
         }
-        if !keypadTypesOnDesk, case .dimmerFlash(let down, let seconds) = action, !deck.selectedFixtures.isEmpty,
+        if !keypadTypesOnDesk || (isRelease && flashRestore != nil), case .dimmerFlash(let down, let seconds) = action,
            let levels = programmedFlashLevels(down: down) {
-            levelThroughWebAPI(action, from: levels.from, to: levels.to, seconds: seconds,
+            levelThroughWebAPI(action, from: levels.from, to: levels.to, seconds: seconds, fixtures: levels.fixtures,
                                keypadLine: keypadLine, keyIndex: keyIndex)
             return
         }
-        let needsLevel = switch action {
-        case .adjustIntensity, .dimmerFlash(down: true, seconds: _): true
-        default: false
-        }
-        if keypadTypesOnDesk, needsLevel, !deck.selectedFixtures.isEmpty, currentLevel == nil {
-            // The WebAPI's own programmer isn't the desk's: nudging or flashing
-            // there did nothing you could see, or gave odd levels.
-            finish(TitanResult(action: action, ok: false, statusCode: nil, milliseconds: 0,
-                               error: "TitanDeck doesn't know the level yet, so it can't nudge it or put it back after Hold for 0%. Set it once from the keypad (\"@ 50\"): the level then shows, and TitanDeck Host learns where that fixture type's dimmer is. " + (intensity.whyNotLive ?? ""),
-                               date: Date()),
-                   keypadLine: keypadLine, keyIndex: keyIndex)
-            return
-        }
-        if keypadTypesOnDesk, case .dimmerFlash(down: false, seconds: _) = action, flashRestore == nil,
-           !deck.selectedFixtures.isEmpty {
-            return   // the press was refused (level unknown): nothing to put back
-        }
-        if keypadTypesOnDesk, case .dimmerFlash(let down, let seconds?) = action, seconds > 0,
-           !deck.selectedFixtures.isEmpty, let levels = flashFadeLevels(down: down) {
-            rampOnDesk(action, from: levels.from, to: levels.to, seconds: seconds, keypadLine: keypadLine, keyIndex: keyIndex)
-            return
-        }
-        if keypadTypesOnDesk, let keys = deskLevelKeys(for: action) {
-            queueOnDesk(action, keys: keys, keypadLine: keypadLine, keyIndex: keyIndex)
-            return
+        if keypadTypesOnDesk, !deck.selectedFixtures.isEmpty {
+            switch action {
+            case .dimmerFlash(down: true, let seconds):
+                hold(action, seconds: seconds, keyIndex: keyIndex)
+                return
+            case .dimmerFlash(down: false, seconds: _):
+                return   // the press was refused (level unknown): nothing to put back
+            case .adjustIntensity(let percent):
+                nudgeOnDesk(action, by: percent, keyIndex: keyIndex)
+                return
+            default:
+                break
+            }
         }
         if keypadTypesOnDesk, deck.deskLinked, let keys = rigKeys(for: action) {
             // RIG on the desk's own selection: the fixture's number typed.
-            queueOnDesk(action, keys: keys, keypadLine: keypadLine, keyIndex: keyIndex, webAPIIfNotTyped: true)
+            enqueue(DeskPress(action: action, keys: keys, keypadLine: keypadLine, keyIndex: keyIndex,
+                              webAPIIfNotTyped: true, selects: true))
             return
         }
         // Linked to the desk, commands act on the desk's own programmer. Cue
@@ -610,12 +748,12 @@ final class AppState: ObservableObject {
             if typing != nil {
                 done(true, nil, nil)
             } else {
-                queueOnDesk(action, keys: ["exit"], keypadLine: keypadLine, keyIndex: keyIndex)
+                enqueue(DeskPress(action: action, keys: ["exit"], keypadLine: keypadLine, keyIndex: keyIndex))
             }
             return true
         case .keypadEnter:
             guard let typing, !typing.isEmpty else {
-                queueOnDesk(action, keys: ["enter"], keypadLine: keypadLine, keyIndex: keyIndex)
+                enqueue(DeskPress(action: action, keys: ["enter"], keypadLine: keypadLine, keyIndex: keyIndex))
                 return true
             }
             guard let keys = DeskKeys.line(typing), keys.count <= HostClient.maxDeskKeys else {
@@ -624,65 +762,73 @@ final class AppState: ObservableObject {
             }
             let fixtures = DeskKeys.typedFixtures(typing)
             let level = DeskKeys.typedLevel(typing)
-            // The deck shows the new selection straight away (after this
-            // call); if the line isn't typed, it goes back to this one.
-            let before = deck.selectedFixtures
+            // The deck shows the new selection and level straight away, and
+            // the next key works from them; a refused line takes them back.
+            let target = fixtures ?? deck.selectedFixtures
+            let before = selectedOnDesk
+            let echo = fixtures.map { echoes.expect($0) }
+            let change = level.map { expectLevel($0 / 100, for: target) }
             // The Host watches these fixtures for the level arriving: that's
             // how it learns where their dimmer is.
-            if let level { intensity.willSet(level: level / 100, fixtures: fixtures ?? before) }
-            Task {
-                let typed = await typeLine(action, keys: keys)
-                guard typed.ok else {
-                    if fixtures != nil { deck.restoreSelection(before) }
-                    finish(typed, keypadLine: keypadLine, keyIndex: keyIndex)
+            if let level { intensity.willSet(level: level / 100, fixtures: target) }
+            let namesFixtures = !typing.hasPrefix("@")
+            enqueue(DeskPress(action: action, keys: keys, selects: namesFixtures, levelOnly: !namesFixtures, answer: { typed in
+                if let fixtures, let echo { self.selectionAnswered(echo, fixtures, ok: typed.ok) }
+                if let change { self.levelAnswered(change, ok: typed.ok) }
+                if typed.ok, level == nil, typing.contains("@") {
+                    // "@ 5": 5% or 50% by Titan's setting, so not known any more.
+                    self.programmer.forgetLevel(for: target)
+                    self.typedLevel = nil
+                    self.showTypedLevel()
+                }
+                guard typed.ok, let fixtures, let echo else {
+                    self.finish(typed, keypadLine: keypadLine, keyIndex: keyIndex)
                     return
                 }
-                if let level {
-                    // "101 @ 50" is about 101; "@ 50" the selection as it was.
-                    programmer.setLevel(level / 100, for: fixtures ?? before)
-                    rememberTyped(level / 100, fixtures: fixtures ?? before)
-                    intensity.deckSet(level: level / 100)
+                Task {
+                    var result = typed
+                    if let problem = await self.deskDisagrees(with: fixtures, echo: echo, before: before) {
+                        result = TitanResult(action: action, ok: false, statusCode: nil, milliseconds: typed.milliseconds,
+                                             error: problem, date: typed.date)
+                    }
+                    self.finish(result, keypadLine: keypadLine, keyIndex: keyIndex)
                 }
-                var result = typed
-                if let fixtures, let problem = await deskDisagrees(with: fixtures) {
-                    result = TitanResult(action: action, ok: false, statusCode: nil, milliseconds: typed.milliseconds,
-                                         error: problem, date: typed.date)
-                }
-                finish(result, keypadLine: keypadLine, keyIndex: keyIndex)
-            }
+            }))
             return true
         case .keypadClear:
             // Like the desk: the first Clear empties what's typed (on the
             // deck), the next the selection, and only with nothing selected
-            // the programmers (`DeckFlow.clearStep`).
-            let step = DeckFlow.clearStep(typing: typing != nil, hasSelection: !deck.selectedFixtures.isEmpty)
-            if step == .line {
+            // the programmers (`DeckFlow.clearStep`). It waits its turn: one
+            // pressed while a line was still being typed used to clear first,
+            // and the line then selected its fixtures again (0.51.1).
+            switch DeckFlow.clearStep(typing: typing != nil, hasSelection: !deck.selectedFixtures.isEmpty) {
+            case .line:
                 done(true, nil, nil)
-                return true
-            }
-            let selectionOnly = step == .selection
-            if !selectionOnly { forgetProgrammer() }
-            Task {
-                var problems: [String] = []
-                // The desk's selection: over CITP when the Host hears the desk
-                // (it can only clear), else every user's through the WebAPI.
-                if case .linkedViaCitp = deskLink.state, let hostClient = host.client,
-                   let byHost = await hostAction(action, { try await hostClient.clearSelection() }) {
-                    if !byHost.ok { problems.append("the desk's selection: " + (byHost.error ?? "TitanDeck Host couldn't clear it")) }
-                    _ = await titan.clearSelection()
-                } else {
-                    let selection = await titan.clearSelection(everyUser: true)
-                    if !selection.ok { problems.append("selection: " + (selection.error ?? "Titan didn't take it")) }
-                }
-                if !selectionOnly {
+            case .selection:
+                let echo = echoes.expect([])
+                enqueue(DeskPress(action: action, job: {
+                    let problem = await self.clearDeskSelection(action)
+                    self.selectionAnswered(echo, [], ok: problem == nil)
+                    self.selectionClearFailed = problem != nil
+                    done(problem == nil, problem, "cleared the selection (CLEAR again clears the programmers)")
+                }))
+            case .programmers:
+                let held = Set(holds.keys)
+                enqueue(DeskPress(action: action, job: {
+                    guard !self.selectionClearFailed else {
+                        self.selectionClearFailed = false
+                        done(false, "The desk's selection didn't clear, so the levels were left alone. Press CLEAR again.", nil)
+                        return
+                    }
+                    self.forgetProgrammer(holds: held)
+                    var problems = [await self.clearDeskSelection(action)].compactMap { $0 }
                     // Every programmer: what was typed is in the desk's, the
                     // colour keys' in the deck's own. (Titan's Clear key is
                     // Alt+C, and the Host never types Alt.)
-                    let cleared = await titan.clearProgrammer(everyUser: true)
+                    let cleared = await self.titan.clearProgrammer(everyUser: true)
                     if !cleared.ok { problems.append("programmer: " + (cleared.error ?? "Titan didn't take it")) }
-                }
-                done(problems.isEmpty, problems.isEmpty ? nil : problems.joined(separator: "; "),
-                     selectionOnly ? "cleared the selection (CLEAR again clears the programmers)" : "cleared every programmer")
+                    done(problems.isEmpty, problems.isEmpty ? nil : problems.joined(separator: "; "), "cleared every programmer")
+                }))
             }
             return true
         default:
@@ -690,36 +836,54 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Clears the desk's selection: over CITP when the Host hears the desk
+    /// (it can only clear), else every user's through the WebAPI. Nil when it
+    /// went, else why not.
+    private func clearDeskSelection(_ action: TitanAction) async -> String? {
+        if case .linkedViaCitp = deskLink.state, let hostClient = host.client,
+           let byHost = await hostAction(action, { try await hostClient.clearSelection() }) {
+            _ = await titan.clearSelection()
+            return byHost.ok ? nil : "the desk's selection: " + (byHost.error ?? "TitanDeck Host couldn't clear it")
+        }
+        let selection = await titan.clearSelection(everyUser: true)
+        return selection.ok ? nil : "selection: " + (selection.error ?? "Titan didn't take it")
+    }
+
     /// Types one whole line on the desk, after anything already waiting.
-    private func typeLine(_ action: TitanAction, keys: [String]) async -> TitanResult {
+    private func typeLine(_ action: TitanAction, keys: [String], selects: Bool) async -> TitanResult {
         await withCheckedContinuation { continuation in
-            deskPresses.append(DeskPress(action: action, keys: keys, keypadLine: nil, keyIndex: nil,
-                                         answer: { continuation.resume(returning: $0) }))
-            startDeskTyping()
+            enqueue(DeskPress(action: action, keys: keys, selects: selects, answer: { continuation.resume(returning: $0) }))
         }
     }
 
     /// After a selection is typed, the desk's selection over CITP should be
     /// those fixtures. Nil when it is, or when that can't be told (no CITP
     /// link, or CITP has never yet shown a typed selection on this desk);
-    /// else what the desk has instead.
-    private func deskDisagrees(with fixtures: [Int]) async -> String? {
+    /// or something newer has been selected since; else what the desk has
+    /// instead, which the deck then follows.
+    /// - Parameter before: what the desk had selected before the line.
+    private func deskDisagrees(with fixtures: [Int], echo: Int, before: [Int]) async -> String? {
         guard case .linkedViaCitp = deskLink.state else { return nil }
         let wanted = Set(fixtures)
         for _ in 0 ..< 6 {
+            guard echoes.isLatest(echo) else { return nil }
             if Set(deskLink.selection) == wanted {
                 citpConfirmsTyping = true
                 return nil
             }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
-        guard case .linkedViaCitp = deskLink.state else { return nil }
+        guard case .linkedViaCitp = deskLink.state, echoes.isLatest(echo) else { return nil }
+        // "1 THRU 10" with no fixture 5: the desk has the ones there are.
+        let found = Set(deskLink.selection)
+        if !found.isEmpty, found.isSubset(of: wanted), found != Set(before) { return nil }
         let has = DeckFlow.compactSelection(deskLink.selection) ?? "nothing"
         let message = "Typed, but the desk shows \(has) selected, not \(DeckFlow.compactSelection(fixtures) ?? "them"). Is something else open on the desk (a menu, a text box)?"
         guard citpConfirmsTyping else {
             connectionLog.record(.key, .info, message + " (Not shown on the key: CITP hasn't confirmed a typed selection yet.)")
             return nil
         }
+        followDesk(deskLink.selection)
         return message
     }
 
@@ -820,25 +984,46 @@ final class AppState: ObservableObject {
     /// SetDimmerLevel and back to that level the same way. Nil when the deck
     /// didn't set this selection's level (Titan's FlashOut / ClearFlash then,
     /// which put a cue's level back exactly), or there's nothing to put back.
-    private func programmedFlashLevels(down: Bool) -> (from: Double, to: Double)? {
+    private func programmedFlashLevels(down: Bool) -> (from: Double, to: Double, fixtures: [Int])? {
         if down {
-            guard let level = programmer.level(for: deck.selectedFixtures) else { return nil }
-            flashRestore = level
-            return (rampLevel ?? level, 0)
+            let fixtures = deck.selectedFixtures
+            guard let level = programmer.level(for: fixtures) else { return nil }
+            flashRestore = (level, fixtures)
+            return (rampLevel ?? level, 0, fixtures)
         }
-        guard let level = flashRestore else { return nil }
+        guard let restore = flashRestore else { return nil }
         flashRestore = nil
-        return (rampLevel ?? 0, level)
+        return (rampLevel ?? 0, restore.level, restore.fixtures)
     }
 
     /// The selection's level from one level to another through the WebAPI,
     /// in steps over `seconds` (SetDimmerLevel has no fade time), or at once.
     /// Letting go mid-fade stops it and goes back from where it got to. Only
     /// the first step reports on the key, so one press is one result.
-    private func levelThroughWebAPI(_ action: TitanAction, from: Double, to: Double, seconds: Double?,
+    /// Something else selected since (`fixtures` are the ones to change):
+    /// they're selected for it, with no fade, then what was selected is put back.
+    private func levelThroughWebAPI(_ action: TitanAction, from: Double, to: Double, seconds: Double?, fixtures: [Int],
                                     keypadLine: UUID?, keyIndex: Int?) {
         flashRamp?.cancel()
         let client = deskLink.commandClient ?? titan
+        let selected = deck.selectedFixtures
+        guard Set(selected) == Set(fixtures) else {
+            flashRamp = nil
+            rampLevel = nil
+            Task {
+                var ok = await client.selectFixtures(userNumbers: fixtures)
+                var result = TitanResult(action: action, ok: false, statusCode: nil, milliseconds: 0,
+                                         error: "Titan didn't select the lights to put back", date: Date())
+                if ok {
+                    result = await client.perform(Self.dimmerLevel((to * 100).rounded()))
+                    ok = result.ok
+                }
+                _ = await client.selectFixtures(userNumbers: selected)
+                finish(TitanResult(action: action, ok: ok, statusCode: result.statusCode, milliseconds: result.milliseconds,
+                                   error: result.error, date: result.date), keypadLine: keypadLine, keyIndex: keyIndex)
+            }
+            return
+        }
         let steps = (seconds ?? 0) > 0
             ? DeskKeys.rampSteps(from: from * 100, to: to * 100, seconds: seconds ?? 0)
             : [DeskKeys.RampStep(at: 0, percent: (to * 100).rounded())]
@@ -869,10 +1054,19 @@ final class AppState: ObservableObject {
     }
 
     /// CLEAR empties the programmer: what the deck set in it goes too.
-    private func forgetProgrammer() {
-        flashRamp?.cancel()
-        flashRamp = nil
-        rampLevel = nil
+    /// - Parameter held: the holds there were when CLEAR was pressed (nil:
+    ///   all). A newer one keeps its levels.
+    private func forgetProgrammer(holds held: Set<UUID>? = nil) {
+        for id in held ?? Set(holds.keys) {
+            if fading?.hold == id { stopFade() }
+            if activeHold == id { activeHold = nil }
+            holds[id] = nil
+        }
+        if held == nil {
+            flashRamp?.cancel()
+            flashRamp = nil
+            rampLevel = nil
+        }
         flashRestore = nil
         programmer.clear()
         typedLevel = nil
@@ -921,18 +1115,9 @@ final class AppState: ObservableObject {
         return nil
     }
 
-    /// Keys typed on the desk go in the order pressed.
-    /// More keys than the Host takes at once (a long ALL) go in pieces; the
-    /// last one reports on the key.
-    private func queueOnDesk(_ action: TitanAction, keys: [String], keypadLine: UUID?, keyIndex: Int?,
-                             webAPIIfNotTyped: Bool = false) {
-        let size = HostClient.maxDeskKeys
-        let pieces = stride(from: 0, to: max(keys.count, 1), by: size).map { Array(keys[$0 ..< min($0 + size, keys.count)]) }
-        for (number, piece) in pieces.enumerated() {
-            let last = number == pieces.count - 1
-            deskPresses.append(DeskPress(action: action, keys: piece, keypadLine: last ? keypadLine : nil,
-                                         keyIndex: last ? keyIndex : nil, webAPIIfNotTyped: webAPIIfNotTyped))
-        }
+    /// Everything for the desk goes in the order pressed.
+    private func enqueue(_ press: DeskPress) {
+        deskPresses.append(press)
         startDeskTyping()
     }
 
@@ -946,24 +1131,26 @@ final class AppState: ObservableObject {
     /// Types every press that's waiting, in order. The keys pressed while one
     /// lot was on its way to the PC go together in the next request, so typing
     /// fast never builds a queue of round trips (a backlog showed on the desk
-    /// seconds late). CLEAR goes in its place in the order: the keys after it
-    /// wait for it, so it can't clear what they select.
+    /// seconds late). CLEAR and Hold for 0%'s return go in their place in the
+    /// order: the keys after them wait, so CLEAR can't clear what they select.
     private func typeWaitingPresses() async {
         while !deskPresses.isEmpty {
-            if deskPresses[0].action == .keypadClear {
-                let press = deskPresses.removeFirst()
-                finish(await typeOnDesk(press.action, keys: press.keys), keypadLine: press.keypadLine, keyIndex: press.keyIndex)
+            if let job = deskPresses[0].job {
+                deskPresses.removeFirst()
+                await job()
                 continue
             }
             if let answer = deskPresses[0].answer {
                 // A keypad line: on its own, so its result is its own.
                 let press = deskPresses.removeFirst()
-                answer(await typeOnDesk(press.action, keys: press.keys))
+                let result = await typeOnDesk(press.action, keys: press.keys)
+                answer(result)
+                if !result.ok { dropWhatFollowed(selection: press.selects) }
                 continue
             }
             var batch: [DeskPress] = []
             var keys: [String] = []
-            while let next = deskPresses.first, next.action != .keypadClear, next.answer == nil,
+            while let next = deskPresses.first, next.job == nil, next.answer == nil,
                   batch.isEmpty || keys.count + next.keys.count <= HostClient.maxDeskKeys {
                 batch.append(deskPresses.removeFirst())
                 keys += next.keys
@@ -975,12 +1162,35 @@ final class AppState: ObservableObject {
                            keypadLine: press.keypadLine, keyIndex: press.keyIndex)
                     continue
                 }
-                finish(TitanResult(action: press.action, ok: result.ok, statusCode: result.statusCode,
-                                   milliseconds: result.milliseconds, error: result.error, date: result.date),
-                       keypadLine: press.keypadLine, keyIndex: press.keyIndex)
+                let own = TitanResult(action: press.action, ok: result.ok, statusCode: result.statusCode,
+                                      milliseconds: result.milliseconds, error: result.error, date: result.date)
+                press.answered?(own)
+                finish(own, keypadLine: press.keypadLine, keyIndex: press.keyIndex)
             }
+            if !result.ok { dropWhatFollowed(selection: batch.contains(where: \.selects)) }
         }
         deskTyping = nil
+    }
+
+    /// A line was refused, so the keys already waiting that counted on it
+    /// don't go out (0.51.1): after a selection, every level up to the next
+    /// line that names fixtures (they'd land on the selection before), and
+    /// after a level, the nudges worked out from it.
+    private func dropWhatFollowed(selection: Bool) {
+        var index = 0
+        while index < deskPresses.count, !deskPresses[index].selects {
+            let press = deskPresses[index]
+            guard press.relative || (selection && press.levelOnly) else {
+                index += 1
+                continue
+            }
+            deskPresses.remove(at: index)
+            let result = TitanResult(action: press.action, ok: false, statusCode: nil, milliseconds: 0,
+                                     error: "Not typed on the desk: the line before it didn't go in", date: Date())
+            if let answer = press.answer { answer(result); continue }
+            press.answered?(result)
+            finish(result, keypadLine: press.keypadLine, keyIndex: press.keyIndex)
+        }
     }
 
     /// Calls whose way of working is worth a line in Recent events when they
@@ -1065,37 +1275,173 @@ final class AppState: ObservableObject {
         return DeskKeys.selecting([rigList[rigIndex ?? 0]])
     }
 
-    /// Where a faded hold-for-0% goes from and to (0-1): down from the
-    /// current level to 0, back up from wherever it got to the level it had.
-    /// Nil when the level isn't known (the press is refused in `fire`).
-    private func flashFadeLevels(down: Bool) -> (from: Double, to: Double)? {
-        if down {
-            guard let level = currentLevel else { return nil }
-            flashRestore = level
-            rememberTyped(0)
-            return (rampLevel ?? level, 0)
-        }
-        guard let level = flashRestore else { return nil }
-        flashRestore = nil
-        rememberTyped(level)
-        return (rampLevel ?? 0, level)
-    }
+    // MARK: - Hold for 0% on the desk
 
-    /// A faded flash on the desk: Titan's keyboard has no fade time, so the
-    /// level is typed in steps over the fade ("@ 90 Enter", "@ 80 Enter"...).
-    /// Letting go mid-fade stops it and fades back up from where it got to.
-    /// Only the first step reports on the key, so one press is one result.
-    private func rampOnDesk(_ action: TitanAction, from: Double, to: Double, seconds: Double,
-                            keypadLine: UUID?, keyIndex: Int?) {
-        flashRamp?.cancel()
-        let steps = DeskKeys.rampSteps(from: from * 100, to: to * 100, seconds: seconds)
-        guard !steps.isEmpty else {
-            // Already there: nothing to type.
-            rampLevel = nil
-            finish(TitanResult(action: action, ok: true, statusCode: nil, milliseconds: 0, error: nil, date: Date()),
-                   keypadLine: keypadLine, keyIndex: keyIndex)
+    /// Hold for 0% pressed: the selected lights to 0% on the desk's own
+    /// programmer ("@ 0 0 Enter"), keeping what each was at. Pressed again
+    /// before they were back, they still go back to where they started.
+    private func hold(_ action: TitanAction, seconds: Double?, keyIndex: Int?) {
+        let fixtures = deck.selectedFixtures
+        let reached = fading.flatMap { holds[$0.hold]?.isSame(as: fixtures) == true ? rampLevel : nil }
+        stopFade()
+        // Others still down from before (a refused return): back first.
+        for (id, old) in holds where !old.isSame(as: fixtures) {
+            if old.isOwed, !old.isWorthReturning() {
+                holds[id] = nil
+            } else {
+                putBack(id, .dimmerFlash(down: false, seconds: nil))
+            }
+        }
+        let id: UUID
+        if let same = holds.first(where: { $0.value.isSame(as: fixtures) }), !same.value.isOwed || (currentLevel ?? 0) < 0.01 || deck.liveLevel == nil {
+            id = same.key
+            holds[id]?.pressAgain()
+        } else {
+            for (id, old) in holds where old.isSame(as: fixtures) { holds[id] = nil }
+            switch DeskHold.levels(for: fixtures, known: { level(of: $0) }) {
+            case .success(let levels):
+                id = UUID()
+                holds[id] = DeskHold(fixtures: fixtures, levels: levels)
+            case .failure(let problem):
+                let why = switch problem {
+                case .unknownLevel: levelNotKnown
+                case .tooManyLevels: "These lights are at too many different levels to put back quickly after Hold for 0%, so they were left alone. Hold fewer at a time."
+                }
+                finish(TitanResult(action: action, ok: false, statusCode: nil, milliseconds: 0, error: why, date: Date()),
+                       keypadLine: nil, keyIndex: keyIndex)
+                return
+            }
+        }
+        activeHold = id
+        showTypedLevel()
+        // Lights at different levels can't be faded with one typed level: straight to 0.
+        if let seconds, seconds > 0, let uniform = holds[id]?.uniform {
+            fade(id, action, from: reached ?? uniform, to: 0, seconds: seconds, keyIndex: keyIndex)
             return
         }
+        enqueue(DeskPress(action: action, keys: DeskKeys.level(0), keyIndex: keyIndex, levelOnly: true, relative: true, hold: id,
+                          answered: { result in if !result.ok { self.holds[id]?.downRefused = true } }))
+    }
+
+    /// Let go: each light back to what it was at, whatever is selected by now.
+    private func letGo(of id: UUID, _ action: TitanAction, seconds: Double?, keyIndex: Int?) {
+        activeHold = nil
+        let reached = rampLevel
+        stopFade()
+        guard let hold = holds[id] else { return }
+        if hold.generation == 0, let waiting = deskPresses.firstIndex(where: { $0.hold == id }) {
+            // Let go before the press was typed: nothing went down.
+            let press = deskPresses.remove(at: waiting)
+            holds[id] = nil
+            showTypedLevel()
+            finish(TitanResult(action: press.action, ok: true, statusCode: nil, milliseconds: 0, error: nil, date: Date()),
+                   keypadLine: nil, keyIndex: press.keyIndex)
+            return
+        }
+        if let seconds, seconds > 0, let uniform = hold.uniform, hold.isSame(as: deck.selectedFixtures),
+           hold.isSame(as: selectedOnDesk) {
+            holds[id]?.letGo()
+            fade(id, action, from: reached ?? 0, to: uniform, seconds: seconds, keyIndex: keyIndex)
+            return
+        }
+        putBack(id, action, keyIndex: keyIndex)
+    }
+
+    /// Queues the lines that put a hold's lights back, then the selection
+    /// there was. It's kept until the desk has confirmed them: refused, the
+    /// next Hold for 0% on these lights (or soon after, on any) still knows.
+    private func putBack(_ id: UUID, _ action: TitanAction, keyIndex: Int? = nil) {
+        guard holds[id] != nil else { return }
+        holds[id]?.letGo()
+        showTypedLevel()
+        let generation = holds[id]?.generation
+        enqueue(DeskPress(action: action, job: {
+            // Pressed again meanwhile, or CLEARed: nothing to put back now.
+            guard let hold = self.holds[id], hold.generation == generation else { return }
+            let selected = self.selectedOnDesk
+            var result = TitanResult(action: action, ok: true, statusCode: nil, milliseconds: 0, error: nil, date: Date())
+            var movedSelection = false
+            for line in hold.returnLines(selected: selected) {
+                let echo = line.selects.map { self.echoes.expect($0, passing: true) }
+                result = await self.typeOnDesk(action, keys: line.keys)
+                if let echo { if result.ok { self.echoes.landed(echo) } else { self.echoes.failed(echo) } }
+                guard result.ok else { break }
+                if let selects = line.selects {
+                    movedSelection = true
+                    self.selectedOnDesk = selects
+                }
+            }
+            self.lightsAnswered(id, hold, result)
+            if !result.ok, self.holds[id] != nil {
+                result = TitanResult(action: action, ok: false, statusCode: nil, milliseconds: result.milliseconds,
+                                     error: "The lights aren't back up. Press Hold for 0% again and let go to bring them back. " + (result.error ?? ""),
+                                     date: result.date)
+            }
+            if movedSelection, let problem = await self.reselect(selected, action), result.ok {
+                result = TitanResult(action: action, ok: false, statusCode: nil, milliseconds: result.milliseconds,
+                                     error: "The lights are back, but the selection isn't: " + problem, date: result.date)
+            }
+            self.finish(result, keypadLine: nil, keyIndex: keyIndex)
+            if !result.ok, keyIndex == nil { self.keypad.problem = result.error }
+        }))
+    }
+
+    /// The lines that put a hold's lights back have been typed, or refused.
+    private func lightsAnswered(_ id: UUID, _ hold: DeskHold, _ result: TitanResult) {
+        defer { showTypedLevel() }
+        guard result.ok else {
+            // The press was refused too: they never went down.
+            if hold.downRefused { holds[id] = nil } else { holds[id]?.returnFailed() }
+            return
+        }
+        if holds[id]?.generation == hold.generation { holds[id] = nil }
+        for (fixture, level) in hold.levels { programmer.setLevel(level, for: [fixture]) }
+        if let uniform = hold.uniform {
+            rememberTyped(uniform, fixtures: hold.fixtures)
+            if hold.isSame(as: deck.selectedFixtures) { intensity.deckSet(level: uniform) }
+        } else {
+            typedLevel = nil
+        }
+    }
+
+    /// The desk's selection back as it was after putting lights back by
+    /// number. Nil when it is, else why not.
+    private func reselect(_ fixtures: [Int], _ action: TitanAction) async -> String? {
+        let echo = echoes.expect(fixtures, passing: true)
+        let problem: String?
+        if fixtures.isEmpty {
+            problem = await clearDeskSelection(.keypadClear)
+        } else {
+            let typed = await typeOnDesk(action, keys: DeskKeys.selecting(fixtures))
+            problem = typed.ok ? nil : typed.error ?? "the line wasn't typed"
+        }
+        if problem == nil {
+            echoes.landed(echo)
+            selectedOnDesk = fixtures
+        } else {
+            echoes.failed(echo)
+        }
+        return problem
+    }
+
+    /// A faded hold on the desk: Titan's keyboard has no fade time, so the
+    /// level is typed in steps over the fade ("@ 90 Enter", "@ 80 Enter"...).
+    /// Letting go mid-fade stops it and fades back up from where it got to.
+    /// Going up, the last step is the hold's own return, which is confirmed.
+    /// Only the first step reports on the key, so one press is one result.
+    private func fade(_ id: UUID, _ action: TitanAction, from: Double, to: Double, seconds: Double, keyIndex: Int?) {
+        let up = to > 0
+        var steps = DeskKeys.rampSteps(from: from * 100, to: to * 100, seconds: seconds)
+        let last = up ? steps.popLast() : nil
+        guard !steps.isEmpty || last != nil else {
+            // Already there.
+            if up { putBack(id, action, keyIndex: keyIndex); return }
+            finish(TitanResult(action: action, ok: true, statusCode: nil, milliseconds: 0, error: nil, date: Date()),
+                   keypadLine: nil, keyIndex: keyIndex)
+            return
+        }
+        fading = (id, up)
+        rampLevel = from
         flashRamp = Task { [weak self] in
             let start = Date()
             for (index, step) in steps.enumerated() {
@@ -1103,86 +1449,96 @@ final class AppState: ObservableObject {
                 if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
                 guard !Task.isCancelled, let self else { return }
                 self.rampLevel = step.percent / 100
-                self.queueOnDesk(action, keys: DeskKeys.level(step.percent),
-                                 keypadLine: index == 0 ? keypadLine : nil, keyIndex: index == 0 ? keyIndex : nil)
+                self.enqueue(DeskPress(action: action, keys: DeskKeys.level(step.percent), keyIndex: index == 0 ? keyIndex : nil,
+                                       levelOnly: true, isFade: true,
+                                       answered: { result in if !result.ok { self.keypad.problem = result.error } }))
+            }
+            if let last {
+                let wait = last.at - Date().timeIntervalSince(start)
+                if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
             }
             guard !Task.isCancelled, let self else { return }
             self.rampLevel = nil
             self.flashRamp = nil
+            self.fading = nil
+            if up { self.putBack(id, action, keyIndex: steps.isEmpty ? keyIndex : nil) }
         }
     }
 
-    /// Intensity nudges and the hold-for-0% flash, typed on the desk as
-    /// "@ level Enter" so they act on the desk's own programmer (where the
-    /// typed selection is): the current level plus the nudge (+10% on 40% is
-    /// 50%). Nil when the level isn't known yet: the flash then goes to the
-    /// WebAPI as before; nudges are refused in `fire`. All the selected
-    /// fixtures go to the same level.
-    private func deskLevelKeys(for action: TitanAction) -> [String]? {
-        guard !deck.selectedFixtures.isEmpty else { return nil }
+    /// Stops a fade where it's got to, with the steps still waiting.
+    private func stopFade() {
+        guard fading != nil else { return }
+        flashRamp?.cancel()
+        flashRamp = nil
+        rampLevel = nil
+        fading = nil
+        deskPresses.removeAll { $0.isFade }
+    }
+
+    /// A fade back up jumps to its end: something else is about to act on the
+    /// selection, and the steps left would have landed on that (0.51.1).
+    private func finishFadeUp() {
+        guard let fading, fading.up else { return }
+        stopFade()
+        putBack(fading.hold, .dimmerFlash(down: false, seconds: nil))
+    }
+
+    /// Another selection, from the deck or the desk: a fade up goes straight
+    /// to its end (by number), a fade down stops, and letting go puts it right.
+    private func stopFadeForNewSelection() {
+        guard let fading, holds[fading.hold]?.isSame(as: deck.selectedFixtures) != true else { return }
+        if fading.up { finishFadeUp() } else { stopFade() }
+    }
+
+    private func changesSelectionOrLevel(_ action: TitanAction, typing: String?) -> Bool {
         switch action {
-        case .adjustIntensity(let percent):
-            guard let level = currentLevel else { return nil }
-            let target = DeskKeys.nudged(level * 100, by: percent)
-            programmer.setLevel(target / 100, for: deck.selectedFixtures)
-            rememberTyped(target / 100)
-            // The live reading should be there in a moment; if it isn't, it
-            // isn't followed for the next nudge (a failed key cancels this).
-            intensity.willSet(level: target / 100, fixtures: deck.selectedFixtures)
-            intensity.deckSet(level: target / 100)
-            return DeskKeys.level(target)
-        case .dimmerFlash(let down, _):
-            if down {
-                guard let level = currentLevel else { return nil }
-                flashRestore = level
-                rememberTyped(0)
-                return DeskKeys.level(0)
-            }
-            guard let level = flashRestore else { return nil }
-            flashRestore = nil
-            rememberTyped(level)
-            return DeskKeys.level(level * 100)
-        default:
-            return nil
+        case .keypadEnter: typing?.isEmpty == false
+        case .keypadClear: typing == nil
+        case .adjustIntensity, .nextFixture, .previousFixture, .allFixtures: true
+        default: false
         }
     }
 
-    /// Types a keypad key on the Titan PC: through TitanDeck Host if it can,
-    /// else through the remote desktop if it's connected, else as before
-    /// (the WebAPI's own command line). Clear also clears the deck's own
-    /// WebAPI programmer, where the intensity keys' changes are.
+    private var levelNotKnown: String {
+        // The WebAPI's own programmer isn't the desk's: nudging or flashing
+        // there did nothing you could see, or gave odd levels.
+        "TitanDeck doesn't know the level yet, so it can't nudge it or put it back after Hold for 0%. Set it once from the keypad (\"@ 50\"): the level then shows, and TitanDeck Host learns where that fixture type's dimmer is. " + (intensity.whyNotLive ?? "")
+    }
+
+    /// An intensity key typed on the desk as "@ level Enter", so it acts on
+    /// the desk's own programmer (where the typed selection is): the current
+    /// level, or the one on its way, plus the nudge (+10% on 40% is 50%). All
+    /// the selected fixtures go to the same level.
+    private func nudgeOnDesk(_ action: TitanAction, by percent: Double, keyIndex: Int?) {
+        guard let level = currentLevel else {
+            finish(TitanResult(action: action, ok: false, statusCode: nil, milliseconds: 0, error: levelNotKnown, date: Date()),
+                   keypadLine: nil, keyIndex: keyIndex)
+            return
+        }
+        let fixtures = deck.selectedFixtures
+        let target = DeskKeys.nudged(level * 100, by: percent)
+        let change = expectLevel(target / 100, for: fixtures)
+        intensity.willSet(level: target / 100, fixtures: fixtures)
+        enqueue(DeskPress(action: action, keys: DeskKeys.level(target), keyIndex: keyIndex, levelOnly: true, relative: true,
+                          answered: { self.levelAnswered(change, ok: $0.ok) }))
+    }
+
+    /// Types keys on the Titan PC: through TitanDeck Host if it can, else
+    /// through the remote desktop if it's connected. More than the Host takes
+    /// at once (a long group, a long ALL) go in pieces one after the other,
+    /// with nothing of the deck's in between; a piece refused part way is
+    /// backed out with Exit.
     private func typeOnDesk(_ action: TitanAction, keys: [String]) async -> TitanResult {
         let start = Date()
-        if action == .keypadClear {
-            if !keys.isEmpty { _ = await typeKeys(keys) }
-            // Titan 14-18: the desk link is the operator's own selection.
-            if let desk = deskLink.commandClient {
-                _ = await titan.clearSelection()
-                return await desk.clearSelection()
-            }
-            // Titan 19: the WebAPI is a separate user and CITP only listens.
-            // The Host does it when it can (checked over CITP there), so a
-            // better way only needs a Host update.
-            if let hostClient = host.client,
-               let byHost = await hostAction(action, { try await hostClient.clearSelection() }) {
-                return byHost
-            }
-            // Else the selection is cleared for every user (never a
-            // programmer), then CITP shows whether the desk's went too.
-            let cleared = await titan.clearSelection(everyUser: true)
-            guard cleared.ok, case .linkedViaCitp = deskLink.state else { return cleared }
-            for _ in 0 ..< 10 where !deskLink.selection.isEmpty {
-                try? await Task.sleep(nanoseconds: 100_000_000)
-            }
-            guard deskLink.selection.isEmpty else {
-                return TitanResult(action: action, ok: false, statusCode: cleared.statusCode,
-                                   milliseconds: Int((Date().timeIntervalSince(start) * 1000).rounded()),
-                                   error: "Titan took the Clear, but the desk still has \(deskLink.selection.count) selected (seen over CITP)",
-                                   date: start)
-            }
-            return cleared
+        let size = HostClient.maxDeskKeys
+        var typed = true
+        var why: String?
+        for first in stride(from: 0, to: keys.count, by: size) {
+            (typed, why) = await typeKeys(Array(keys[first ..< min(first + size, keys.count)]))
+            guard !typed else { continue }
+            if first > 0 { _ = await typeKeys(["exit"]) }
+            break
         }
-        let (typed, why) = await typeKeys(keys)
         guard typed else {
             // Not quietly on the WebAPI's own command line: on Titan 19 that's a
             // separate user, so nothing showed on the desk and the keys just
@@ -1508,23 +1864,20 @@ final class AppState: ObservableObject {
             fail("Group not selected on the desk: Titan didn't give its fixtures' numbers, so there's nothing to type")
             return
         }
-        // Shown straight away; if it isn't typed, back to what there was.
-        let before = deck.selectedFixtures
+        // Shown straight away; if it isn't typed, back to what there was. A
+        // digit left on the keypad's line goes: "1", then a group, then "@ 50
+        // Enter" set fixture 1 (0.51.1).
+        _ = keypad.press(.keypadExit)
+        let before = selectedOnDesk
+        let echo = echoes.expect(fixtures)
         deck.selectTyped(fixtures)
-        // A long group goes in pieces (the Host takes so many keys at once),
-        // each confirmed; Enter is the last key of the last piece.
-        let size = HostClient.maxDeskKeys
-        let pieces = stride(from: 0, to: keys.count, by: size).map { Array(keys[$0 ..< min($0 + size, keys.count)]) }
-        for (number, piece) in pieces.enumerated() {
-            let result = await typeLine(action, keys: piece)
-            guard !result.ok else { continue }
-            // Part of it may be on the desk's command line: back it out.
-            if number > 0 { _ = await typeLine(action, keys: ["exit"]) }
-            deck.restoreSelection(before)
+        let result = await typeLine(action, keys: keys, selects: true)
+        selectionAnswered(echo, fixtures, ok: result.ok)
+        guard result.ok else {
             fail("Group not selected on the desk: " + (result.error ?? "the keys weren't typed"))
             return
         }
-        if let problem = await deskDisagrees(with: fixtures) {
+        if let problem = await deskDisagrees(with: fixtures, echo: echo, before: before) {
             fail(problem)
             return
         }

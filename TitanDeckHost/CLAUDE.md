@@ -148,6 +148,9 @@ TitanDeckHost/
   wait for it. Titan clears the desk but doesn't send the empty selection back
   to a visualiser, so `CitpSession.ClearSelection` empties the Host's copy
   itself (0.15.2; before, TitanDeck kept showing the old selection).
+  Linked, CLEAR is always sent (0.21.1): the Host's copy can be wrongly empty
+  (no user number, not in Titan's list, link just back), so never answer
+  "already clear" from it. It doesn't wait for the lock a cue fade holds.
   If Titan ever runs elevated, SendInput from the (non-elevated) window can't
   reach it (UIPI): the iPad falls back to typing over RDP. **Never Alt or any
   modifier.** Titan 19 ignores its Alt shortcuts from this PC's keyboard: 0.11

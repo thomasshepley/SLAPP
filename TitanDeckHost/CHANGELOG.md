@@ -6,6 +6,12 @@ until it's show-ready (1.0): MINOR for features, PATCH for fixes. Keep
 (ChangelogTests checks). Each version is published as a GitHub release
 `host-v<version>` with the installer attached.
 
+## 0.21.1 - 2027-01-01 - CLEAR always reaches the desk
+
+- **Fixed: CLEAR could say it worked and leave the desk's selection.** The Host sent nothing when its own copy of the selection was empty, and that copy can be wrong: a fixture with no user number, one missing from Titan's CITP list, or a link that has only just come back. Now it always tells Titan when CITP is linked.
+- CLEAR over CITP no longer waits for a cue fade that's still being set.
+- Tried against a stand-in for Titan, not yet on a real one.
+
 ## 0.21.0 - 2026-12-22 - Pressing Titan's keys without typing
 
 - Two new experimental ways to press Titan's own keys without typing on the PC: through Titan's WebAPI, or by sACN through its Triggers window. With these, Titan shouldn't need to be the window in front.

@@ -211,6 +211,22 @@ them together (e.g. `deck.onAction` -> `titan.perform`). Keep it that way.
   "not linked" says which of not paired / no answer / CITP off / Titan not
   connected it is (`DeskLink.citpNote`).
 
+## Keys waiting for the desk (0.51.1)
+
+- **Everything for the desk goes through `AppState.enqueue`, in the order pressed**: typed lines, and `job`s (CLEAR, putting
+  lights back after Hold for 0%). Never start a Task that reaches the desk beside it: CLEAR did, and overtook lines.
+- **Three ideas of the truth, kept apart.** `deck.selectedFixtures` runs ahead (shown at once), `selectedOnDesk` is what the
+  desk has (typed and confirmed, or CITP). `PendingLevels` are levels pressed but not confirmed; `programmer` and
+  `typedLevel` only change once the desk took them. A refused line takes back its own change and drops the keys that
+  counted on it (`dropWhatFollowed`).
+- **Hold for 0% is a `DeskHold`**: the fixtures, each one's level, kept until the line that puts them back is confirmed.
+  If the selection has changed it names the fixtures, then selects again what was selected (order lost: numbers go sorted).
+- **The key-up of a hold is matched to the key that went down** (`DeckSessionController.heldFlash`), never looked up on the page.
+- `SelectionEchoes` ignores the deck's own earlier selections coming back late over CITP, and looks again after 3 s.
+- Known and left: a selection made on the desk itself mid-fade can take one fade step (CITP is read every 0.33 s); +/-10 on
+  lights at different levels sets them all from the first one's level; a refused return isn't retried by itself.
+- The pure parts are tested; `AppState` itself was tried against a stand-in desk outside the repo, never a real Titan.
+
 ## Remote bar and the top edge (0.44.3)
 
 - Connecting hides the tab bar, so the safe area's top shrinks and the Remote
