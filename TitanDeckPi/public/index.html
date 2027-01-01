@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>TitanDeck</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <span id="dot"></span>
+  <div id="now"><strong id="main"></strong><small id="sub"></small></div>
+  <button id="open-settings" type="button" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+  <button id="lock" type="button">LOCK</button>
+</header>
+
+<main id="decks"></main>
+
+<div id="alarm" hidden><span></span><button type="button">OK</button></div>
+
+<section id="lost" hidden><h1>NO LINK TO TITAN</h1><p></p><p class="since"></p></section>
+
+<section id="locked" hidden>
+  <p id="locked-why"></p>
+  <div id="track"><span id="knob">&raquo;</span><span id="slide-text">Slide to unlock</span></div>
+</section>
+
+<section id="settings" hidden>
+  <div class="panel">
+    <div class="row head"><h2>Settings</h2><button id="close-settings" type="button">Done</button></div>
+
+    <h3>Titan PC</h3>
+    <div id="paired" class="row"><span id="paired-with"></span><button id="forget" type="button">Unpair</button></div>
+    <form id="pair">
+      <p>On the Titan PC, open TitanDeck Host and choose Pair a device. Then type the PC's address and the 6 digits.</p>
+      <div class="fields">
+        <label>Address<input id="address" autocomplete="off" spellcheck="false" inputmode="none" placeholder="e.g. 192.168.1.20"></label>
+        <label>Code<input id="code" autocomplete="off" inputmode="none" maxlength="6" placeholder="6 digits"></label>
+      </div>
+      <div id="pad"></div>
+      <div class="row"><span id="pair-answer"></span><button class="main" type="submit">Pair</button></div>
+    </form>
+
+    <h3>Lock when not touched for</h3>
+    <div id="lock-after" class="choices"></div>
+
+    <h3>Keys</h3>
+    <div class="row"><span id="layout"></span><button id="load-layout" class="main" type="button" hidden>Load new keys</button></div>
+    <p>To use your own: in TitanDeck on the iPad, Settings &gt; Deck keys &gt; Send keys to the cart. Or load a profile you've exported:</p>
+    <div class="row"><input id="file" type="file" accept=".json,application/json"><span id="file-answer"></span></div>
+  </div>
+</section>
+
+<section id="stopped" hidden><h1>KEYS STOPPED</h1><p>This screen has lost touch with the TitanDeck service on the Pi, so no key works. It comes back by itself when the service does.</p></section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

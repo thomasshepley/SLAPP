@@ -98,6 +98,13 @@ briefly when they come up, and keep it conversational.
   `mock.lua`. The mock proves logic, not the console.
 - MA's software, libraries, images and show files never go in this repo (it's public).
 
+## The cart's touchscreen (0.52)
+
+`../TitanDeckPi` is a second TitanDeck, in JavaScript on a Raspberry Pi: it copies the deck's pages (`DeckFlow`,
+`DeckCues`, `DeckGroups`) and how `AppState` types on the desk. Change how a key behaves here and it needs the same there.
+Its keys come from here: Settings > Deck keys > Send keys to the cart (`App/CartKeys.swift`, through the Host's
+`/api/v1/deck/shared`). It reads `DeckProfile`'s JSON, so a renamed field or action breaks it (`CartKeysTests`).
+
 ## Rule 1: never change project settings in Xcode's UI
 
 `TitanDeck.xcodeproj` is **generated** from `project.yml` by XcodeGen and is not

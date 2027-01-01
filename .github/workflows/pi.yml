@@ -1,0 +1,36 @@
+name: TitanDeck Pi
+
+# The cart's touchscreen keys (TitanDeckPi/): plain Node, nothing to install.
+on:
+  push:
+    paths:
+      - 'TitanDeckPi/**'
+      - '.github/workflows/pi.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: pi-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: TitanDeckPi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm test
+      - name: Check the installer and the service file
+        run: |
+          sh -n install.sh
+          sudo mkdir -p /opt/titandeck-pi && sudo cp server.js /opt/titandeck-pi/
+          systemd-analyze verify ./titandeck-pi.service

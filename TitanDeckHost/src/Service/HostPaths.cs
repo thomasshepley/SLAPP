@@ -13,6 +13,8 @@ public sealed class HostPaths
     public string ToIPadSent { get; }
 
     public string PairingFile => Path.Combine(Data, "pairing.json");
+    /// <summary>The deck keys a TitanDeck last sent for another (the cart's screen).</summary>
+    public string SharedDeckFile => Path.Combine(Data, "shared-deck.json");
     public string UploadedIni => Path.Combine(Data, "rdpwrap-from-ipad.ini");
     /// <summary>The newest rdpwrap.ini at the time this Host version was built.</summary>
     public string BundledIni => Path.Combine(AppContext.BaseDirectory, "rdpwrap", "rdpwrap.ini");

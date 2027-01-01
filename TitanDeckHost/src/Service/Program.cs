@@ -1,5 +1,8 @@
 using System.Net;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http.Features;
 using TitanDeckHost.Core.Api;
+using TitanDeckHost.Core.Deck;
 using TitanDeckHost.Core.Files;
 using TitanDeckHost.Core.Pairing;
 using TitanDeckHost.Core.Rdp;
@@ -34,6 +37,7 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 var paths = new HostPaths();
 builder.Services.AddSingleton(paths);
 builder.Services.AddSingleton(new PairingStore(paths.PairingFile));
+builder.Services.AddSingleton(new SharedDeckStore(paths.SharedDeckFile));
 builder.Services.AddSingleton<WindowsProbe>();
 // The status (firewall rules, running programs, registry) is slow to read on
 // a busy PC: one reading at a time, shared by everyone asking, kept 2 s.
@@ -256,6 +260,28 @@ network.MapPost("/desk/triggers/send", async (TriggerSendRequest request, DeskRo
     mode.IsShow ? DeskTestShowMode() : RoutesAnswer(await routes.SendForLearn(request.Key, http.RequestAborted), routes));
 network.MapPost("/desk/triggers/taught", (TriggerTaughtRequest request, DeskRouteService routes, HostModeStore mode) =>
     mode.IsShow ? DeskTestShowMode() : RoutesAnswer(routes.SetTaught(request.Key, request.Taught), routes));
+
+// One TitanDeck's deck keys, kept for another to fetch (Host 0.22): the iPad
+// sends them, the cart's screen (TitanDeckPi) asks with the revision it has.
+network.MapPost("/deck/shared", async (HttpRequest request, SharedDeckStore decks) =>
+{
+    if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = SharedDeckStore.MaxBytes;
+    JsonDocument body;
+    try { body = await JsonDocument.ParseAsync(request.Body, cancellationToken: request.HttpContext.RequestAborted); }
+    catch (JsonException) { return Results.BadRequest(new { error = "That isn't JSON." }); }
+    using (body)
+    {
+        if (SharedDeckStore.Problem(body.RootElement) is { } problem) return Results.BadRequest(new { error = problem });
+        var by = pairing.Authenticate(request.Headers.Authorization.ToString()["Bearer ".Length..])?.Name ?? "TitanDeck";
+        return Results.Ok(new SharedDeckResponse(decks.Share(body.RootElement, by, DateTimeOffset.Now).Revision));
+    }
+});
+network.MapGet("/deck/shared", (string? have, SharedDeckStore decks) => decks.Current switch
+{
+    null => Results.NotFound(new { error = "No TitanDeck has sent its keys yet." }),
+    { } deck when deck.Revision == have => Results.NoContent(),
+    { } deck => Results.Ok(deck),
+});
 
 // TitanDeck's cue fade and Clear keys, done here so a better way only needs a
 // Host update. Every call goes in the Titan log; the answer says what worked.

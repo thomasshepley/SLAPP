@@ -233,6 +233,10 @@ public sealed record SlateNoteRequest(string Day, long Id, string? Note);
 /// <summary>`GET /api/v1/slate/match`: what's different now from a line of the book (Before = then, After = now).</summary>
 public sealed record SlateMatchDto(SlateEntryDto Entry, IReadOnlyList<LookChangeDto> Differences, bool Listening);
 
+/// <summary>The answer to `POST /api/v1/deck/shared` (Host 0.22): what the keys sent are known by
+/// (`GET` gives them back as <c>SharedDeckLayout</c>).</summary>
+public sealed record SharedDeckResponse(string Revision);
+
 /// <summary>`POST /api/v1/actions/cue-fade`: a cue's fade time, set by the Host (Host 0.14+).</summary>
 public sealed record CueFadeRequest(int TitanId, bool FadeOut, double Seconds);
 

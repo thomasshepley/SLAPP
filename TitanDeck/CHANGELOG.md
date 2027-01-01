@@ -7,6 +7,11 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.52.0 - 2027-01-01 - Your keys on the cart
+
+- New in Settings > Deck keys: Send keys to the cart. It sends this deck's pages, cue keys, group sets, flash fades and held key colour to the lighting cart's touchscreen, a Raspberry Pi that now works Titan as a TitanDeck of its own.
+- It needs TitanDeck Host 0.22 on the Titan PC, with both this device and the cart paired to it. The cart never swaps its keys by itself once it has some: it says new ones are there, and you tap to load them.
+
 ## 0.51.0 - 2026-12-26 - Titan build sheet and patch check
 
 - New in the Showfile Starter: a Titan sheet page. It writes the same show as steps to build by hand on Avolites Titan 19, in Titan's own words: the DMX lines and how each leaves the desk, what to patch where (line.address, user numbers, quantities, legends), the groups as you type them on the keypad, group masters on the faders the deck's MASTERS page reads, and the palettes worth making. Share it as text or as a file.
