@@ -10,10 +10,12 @@ with every change that goes to `main`.
 ## 0.51.1 - 2027-01-01 - Hold for 0%, CLEAR and quick keys when keys overlap
 
 - **Hold for 0% brings the right lights back.** It now keeps which lights went down and what each was at, so they come back even if you change page, press CLEAR or select something else while holding. Lights at different levels each go back to their own.
-- **If the PC refuses the line that brings them back, the deck says so and still knows the levels.** Press Hold for 0% again and let go. Unplugging the Stream Deck or leaving the app lets go of the hold as well.
+- **If the PC refuses the line that brings them back, the deck says so and tries again by itself** for about ten seconds (with Host 0.21.1). After that, press Hold for 0% again and let go. Unplugging the Stream Deck or leaving the app lets go of the hold as well.
 - **Fading holds stop when you do something else.** The steps left used to land on whatever you selected next. Lights at different levels go to 0% and back without the fade.
 - **CLEAR waits its turn.** Pressed straight after a line, it used to overtake it, and the fixture ended up selected again. If the desk's selection doesn't clear, the next CLEAR tries that again instead of clearing your levels.
 - **Quick keys work from the level on its way.** "@ 80 Enter" then +10 is 90%, where it could drop to 60%. A refused +10 no longer counts, so pressing it again doesn't go up by 20, and keys waiting behind a refused selection aren't typed on the one before.
+- **+10 and -10 on lights at different levels move each one from its own level.** 30% and 80% become 40% and 90%, where both used to go to 40%. It types a line for each level, so lots of different levels take a few seconds.
+- **Two devices at once:** with Host 0.21.1, a level lands on the fixtures it was pressed for even if another device selected something else a moment before. If it was changed on the desk itself, the key goes red instead.
 - A long group is typed without other keys getting in the middle, and a digit left on the keypad no longer ends up in front of the next level.
 - "1 THRU 10" with a gap in the patch no longer shows red.
 - Update TitanDeck Host to 0.21.1 too. Tried against a stand-in for the desk, not yet on a real Titan: check it away from a show first.

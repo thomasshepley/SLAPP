@@ -217,14 +217,20 @@ them together (e.g. `deck.onAction` -> `titan.perform`). Keep it that way.
   lights back after Hold for 0%). Never start a Task that reaches the desk beside it: CLEAR did, and overtook lines.
 - **Three ideas of the truth, kept apart.** `deck.selectedFixtures` runs ahead (shown at once), `selectedOnDesk` is what the
   desk has (typed and confirmed, or CITP). `PendingLevels` are levels pressed but not confirmed; `programmer` and
-  `typedLevel` only change once the desk took them. A refused line takes back its own change and drops the keys that
+  `typedLevels` only change once the desk took them. A refused line takes back its own change and drops the keys that
   counted on it (`dropWhatFollowed`).
 - **Hold for 0% is a `DeskHold`**: the fixtures, each one's level, kept until the line that puts them back is confirmed.
   If the selection has changed it names the fixtures, then selects again what was selected (order lost: numbers go sorted).
 - **The key-up of a hold is matched to the key that went down** (`DeckSessionController.heldFlash`), never looked up on the page.
 - `SelectionEchoes` ignores the deck's own earlier selections coming back late over CITP, and looks again after 3 s.
-- Known and left: a selection made on the desk itself mid-fade can take one fade step (CITP is read every 0.33 s); +/-10 on
-  lights at different levels sets them all from the first one's level; a refused return isn't retried by itself.
+- **+/- on lights at different levels** is a `SpreadNudge`: a line per new level with its fixtures named, then the selection
+  back. Pressed again while it waits, only the newest levels are typed.
+- **Levels on their own are sent with the fixtures they're for** (`DeskPress.fixtures`, `HostDeskKeysRequest.selected`), so the
+  Host can keep two devices apart. After a line that may or may not have gone in (`selectionUnsure`) they're named by the app.
+- **Only `HostError.notTyped` may be sent again by itself** (the Host typed nothing): a refused return is, five times over
+  about ten seconds (`putBackAgain`). Anything else may be half on the command line already.
+- Known and left: a selection made on the desk while a fade step is being typed (a third of a second) takes that step; "@ 5"
+  is 5% or 50% by Titan's setting, so the level isn't known after it; a level held from a cue stays in the programmer.
 - The pure parts are tested; `AppState` itself was tried against a stand-in desk outside the repo, never a real Titan.
 
 ## Remote bar and the top edge (0.44.3)

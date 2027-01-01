@@ -32,8 +32,8 @@ internal static class DeskTyper
                 var jobs = await http.GetFromJsonAsync<DeskTypeJob[]>("desk/jobs/wait", stop) ?? [];
                 foreach (var job in jobs)
                 {
-                    var problem = await Task.Run(() => TypeLine(job.Keys), stop);   // off the window's thread
-                    await http.PostAsJsonAsync("desk/jobs/done", new DeskJobDoneRequest(job.Id, problem is null, problem), stop);
+                    var (problem, nothingTyped) = await Task.Run(() => TypeLine(job.Keys), stop);   // off the window's thread
+                    await http.PostAsJsonAsync("desk/jobs/done", new DeskJobDoneRequest(job.Id, problem is null, problem, nothingTyped), stop);
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -49,18 +49,18 @@ internal static class DeskTyper
         }
     }
 
-    /// <summary>Types a whole line; null when every key went in, else why it stopped.</summary>
-    private static string? TypeLine(IReadOnlyList<string> keys)
+    /// <summary>Types a whole line; null when every key went in, else why it stopped, and whether that was before any went in.</summary>
+    private static (string? Problem, bool NothingTyped) TypeLine(IReadOnlyList<string> keys)
     {
-        if (ForegroundProblem() is { } elsewhere) return elsewhere;
+        if (ForegroundProblem() is { } elsewhere) return (elsewhere, true);
         for (var i = 0; i < keys.Count; i++)
         {
             if (Type(keys[i])) continue;
             return i == 0
-                ? "Windows didn't let TitanDeck Host type on Titan. If Titan runs as administrator, TitanDeck Host must too."
-                : $"Windows stopped the typing after {i} of {keys.Count} keys, so the line is only part typed on the desk.";
+                ? ("Windows didn't let TitanDeck Host type on Titan. If Titan runs as administrator, TitanDeck Host must too.", true)
+                : ($"Windows stopped the typing after {i} of {keys.Count} keys, so the line is only part typed on the desk.", false);
         }
-        return null;
+        return (null, false);
     }
 
     /// <summary>

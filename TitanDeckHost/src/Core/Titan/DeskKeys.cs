@@ -69,6 +69,60 @@ public static class DeskKeys
     /// <summary>A whole request that is one level command and nothing else ("@ 6 4 Enter").</summary>
     public static bool IsLevelOnly(IReadOnlyList<string> keys) => IsLevel(keys.ToList());
 
+    /// <summary>Fixtures as they're typed in front of a level: "1 THRU 10 AND 15" (no Enter). As TitanDeck's `DeskKeys.selecting`.</summary>
+    public static IReadOnlyList<string> Naming(IEnumerable<int> fixtures)
+    {
+        var keys = new List<string>();
+        var numbers = fixtures.Where(f => f > 0).Distinct().Order().ToList();
+        for (var i = 0; i < numbers.Count; i++)
+        {
+            var first = i;
+            while (i + 1 < numbers.Count && numbers[i + 1] == numbers[i] + 1) i++;
+            if (i == first + 1) i = first;   // two in a row: "1 AND 2"
+            if (keys.Count > 0) keys.Add("and");
+            keys.AddRange(numbers[first].ToString().Select(c => c.ToString()));
+            if (i == first) continue;
+            keys.Add("thro");
+            keys.AddRange(numbers[i].ToString().Select(c => c.ToString()));
+        }
+        return keys;
+    }
+
+    /// <summary>
+    /// Whether whole lines select fixtures, and which are selected after them
+    /// (null when that can't be told, such as with NOT).
+    /// </summary>
+    public static bool Selects(IReadOnlyList<string> keys, out IReadOnlySet<int>? fixtures)
+    {
+        fixtures = null;
+        var selects = false;
+        var line = new List<string>();
+        foreach (var key in keys)
+        {
+            if (key == "exit") { line.Clear(); continue; }
+            if (key != "enter") { line.Add(key); continue; }
+            var names = line.TakeWhile(k => k != "@").ToList();
+            line.Clear();
+            if (names.Count == 0) continue;
+            selects = true;
+            fixtures = Named(names);
+        }
+        return selects;
+    }
+
+    private static HashSet<int>? Named(List<string> names)
+    {
+        var all = new HashSet<int>();
+        foreach (var part in string.Concat(names.Select(k => k switch { "and" => "+", "thro" => ">", _ => k.Length == 1 ? k : "?" })).Split('+'))
+        {
+            var ends = part.Split('>');
+            if (ends.Length > 2 || !ends.All(e => e.Length is > 0 and < 6 && e.All(char.IsAsciiDigit))) return null;
+            var (from, to) = (int.Parse(ends[0]), int.Parse(ends[^1]));
+            for (var f = Math.Min(from, to); f <= Math.Max(from, to); f++) all.Add(f);
+        }
+        return all;
+    }
+
     /// <summary>"@", digits, Enter: a level for the selection.</summary>
     private static bool IsLevel(List<string> command) =>
         command.Count >= 3 && command[0] == "@" && command[^1] == "enter"

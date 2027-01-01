@@ -251,6 +251,13 @@ TitanDeckHost/
   over 2 s old when picked up, never picked up, Titan not the foreground
   window (`DeskKeys.IsTitanProcess`), or `SendInput` returning 0 (UIPI). Keep
   it all-or-nothing and never answer "typed" before the window says so.
+- **Two devices on one desk (Host 0.21.1):** `Core/Titan/DeskSharing` (pure, used inside `DeskTypeQueue`'s lock, in typing
+  order). Every line has its device (the paired token's id). `DeskKeysRequest.Selected` (optional) is what a level on its own
+  is for; without it (older apps, the Pi) it's the device's own last selection, for 1 s when CITP is linked (its deck has
+  then seen the change), always when not. Another device selected last: fixtures named in front. Changed on the desk itself
+  within 1.5 s: refused, never the operator's selection taken. A line in pieces is kept for its device (`_unfinished`, 1 s,
+  then `exit`). A refusal before the first key says `nothingTyped`: the app may send it again. About 16 keys go to the window
+  at a time. Only for typing: the Titan keys and sACN ways in don't go through the queue.
 - **Ways in to the desk (Host 0.21): two more routes for `/desk/keys`, NOT
   PROVEN ON A REAL TITAN 19.** Typing (above) stays the default and is
   unchanged. `DeskRouteState` only lets another be chosen once its self test

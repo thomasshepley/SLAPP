@@ -116,11 +116,12 @@ struct HostClient: Sendable {
     /// the wait covers the typing. True when the Host confirmed it typed them;
     /// false from an older Host, which only says they were queued. Host 0.21
     /// may press Titan's keys another way (`HostDeskRoutes`): same answer.
+    /// - Parameter selected: the fixtures a level on its own ("@ 50") is for.
     @discardableResult
-    func typeOnDesk(_ keys: [String]) async throws -> Bool {
+    func typeOnDesk(_ keys: [String], selected: [Int]? = nil) async throws -> Bool {
         var request = try request("desk/keys", method: "POST")
         request.timeoutInterval = DeskKeys.patience(keys: keys.count)
-        request.httpBody = try HostAPI.encoder.encode(HostDeskKeysRequest(keys: keys))
+        request.httpBody = try HostAPI.encoder.encode(HostDeskKeysRequest(keys: keys, selected: selected))
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await transport { try await Self.keysSession.data(for: request) }
         try check(response, body: data)

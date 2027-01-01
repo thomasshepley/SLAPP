@@ -413,6 +413,8 @@ final class AppState: ObservableObject {
         /// Only a level, for whatever is selected: dropped when the selection
         /// before it was refused.
         var levelOnly = false
+        /// The fixtures a level is for: what the deck showed selected.
+        var fixtures: [Int] = []
         /// Worked out from the level before it: dropped when that was refused.
         var relative = false
         /// A step of a faded Hold for 0%: dropped when the fade is stopped.
@@ -427,6 +429,17 @@ final class AppState: ObservableObject {
         /// CLEAR, or putting lights back after Hold for 0%: run in its turn,
         /// so it can't overtake a line still being typed (0.51.1).
         var job: (() async -> Void)?
+        /// A nudge of lights at different levels, while it's waiting.
+        var spread: SpreadNudge?
+    }
+    /// +/- on lights at different levels: each goes to its own new level.
+    /// Pressed again before it's typed, it's the same one with newer levels.
+    private final class SpreadNudge {
+        let fixtures: [Int]
+        var levels: [Int: Double] = [:]
+        var changes: [(fixture: Int, id: Int)] = []
+        var presses: [(action: TitanAction, keyIndex: Int?)] = []
+        init(fixtures: [Int]) { self.fixtures = fixtures }
     }
     /// Presses waiting for the desk, in the order pressed.
     private var deskPresses: [DeskPress] = []
@@ -436,6 +449,8 @@ final class AppState: ObservableObject {
     /// and the one whose key is down.
     private var holds: [UUID: DeskHold] = [:]
     private var activeHold: UUID?
+    /// What was last said about lights that didn't come back.
+    private var returnProblem: String?
     /// The hold being faded in steps, and which way.
     private var fading: (hold: UUID, up: Bool)?
     /// What a hold-for-0% through the WebAPI puts back when let go.
@@ -449,15 +464,23 @@ final class AppState: ObservableObject {
     /// What the desk has selected, as last typed there or heard over CITP.
     /// The deck's own selection runs ahead of it while a line is on its way.
     private var selectedOnDesk: [Int] = []
+    /// A line that selects may or may not have gone in, so levels name their
+    /// fixtures until the desk's selection is known again.
+    private var selectionUnsure = false
     private var echoes = SelectionEchoes()
     private var selectionRecheck: Task<Void, Never>?
     /// The desk's selection didn't clear, so a CLEAR pressed meanwhile for the
     /// programmers mustn't go ahead: it was meant for the selection.
     private var selectionClearFailed = false
-    /// The level last set for a selection, and whether the live reading has
+    /// The level last set on each fixture, and whether the live reading has
     /// got there since. Until it has (or a few seconds on), the reading is
     /// behind, or isn't this level at all (a master below full).
-    private var typedLevel: (level: Double, at: Date, fixtures: [Int], seenLive: Bool)?
+    private var typedLevels: [Int: (level: Double, at: Date, seenLive: Bool)] = [:]
+    /// Fixtures whose reading never got to the level they were set to: what
+    /// was set counts, not the reading. (`IntensityReader` does this for the
+    /// first one selected.)
+    private var unfollowed: Set<Int> = []
+    private var followCheck: Task<Void, Never>?
     /// A little after `IntensityReader.followDelay`, which drops a reading that never follows.
     private static let liveCatchesUp: TimeInterval = 3.5
     /// Levels and CCTs the deck has set in its WebAPI programmer, per
@@ -471,15 +494,14 @@ final class AppState: ObservableObject {
     private func level(of fixture: Int, live: Bool = true) -> Double? {
         if let level = pendingLevels.level(of: fixture) { return level }
         if let level = holds.values.lazy.filter({ !$0.isOwed }).compactMap({ $0.levels[fixture] }).first { return level }
-        if let typedLevel, typedLevel.fixtures.contains(fixture),
-           !live || (!typedLevel.seenLive && Date().timeIntervalSince(typedLevel.at) < Self.liveCatchesUp) {
-            return typedLevel.level
+        if live, let typed = typedLevels[fixture], !typed.seenLive, Date().timeIntervalSince(typed.at) < Self.liveCatchesUp {
+            return typed.level
         }
         if live, let first = deck.liveLevel {
             if fixture == deck.selectedFixtures.first { return first }
-            if let level = intensity.levels[fixture] { return level }
+            if !unfollowed.contains(fixture), let level = intensity.levels[fixture] { return level }
         }
-        return programmer.level(for: [fixture])
+        return typedLevels[fixture]?.level ?? programmer.level(for: [fixture])
     }
 
     /// The selected fixtures' level now, for a nudge: the first one's when
@@ -491,8 +513,22 @@ final class AppState: ObservableObject {
     }
 
     private func rememberTyped(_ level: Double, fixtures: [Int]? = nil) {
-        typedLevel = (level, Date(), fixtures ?? deck.selectedFixtures, false)
+        for fixture in fixtures ?? deck.selectedFixtures { typedLevels[fixture] = (level, Date(), false) }
         showTypedLevel()
+        // Once they've had time to follow: which readings can be used?
+        followCheck?.cancel()
+        followCheck = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.liveCatchesUp))
+            guard !Task.isCancelled, let self else { return }
+            for fixture in self.deck.selectedFixtures {
+                guard let typed = self.typedLevels[fixture], let read = self.intensity.levels[fixture] else { continue }
+                if typed.seenLive || IntensityLearning.follows(set: typed.level, read: read) {
+                    self.unfollowed.remove(fixture)
+                } else {
+                    self.unfollowed.insert(fixture)
+                }
+            }
+        }
     }
 
     /// A level is on its way to the desk: the next key works from it.
@@ -514,9 +550,10 @@ final class AppState: ObservableObject {
     }
 
     private func liveLevelRead(_ level: Double?) {
-        if let level, let typed = typedLevel, let first = deck.selectedFixtures.first, typed.fixtures.contains(first),
-           abs(typed.level - level) < 0.006 {
-            typedLevel?.seenLive = true
+        for (index, fixture) in deck.selectedFixtures.enumerated() {
+            guard let typed = typedLevels[fixture], !typed.seenLive, let read = index == 0 ? level : intensity.levels[fixture],
+                  abs(typed.level - read) < 0.006 else { continue }
+            typedLevels[fixture]?.seenLive = true
         }
         deck.setLiveLevel(level)
     }
@@ -554,6 +591,7 @@ final class AppState: ObservableObject {
     private func followDesk(_ fixtures: [Int]) {
         guard deck.deskLinked else { return }
         selectedOnDesk = fixtures
+        selectionUnsure = false
         selectionClearFailed = false
         deck.setDeskSelection(fixtures)
     }
@@ -563,6 +601,7 @@ final class AppState: ObservableObject {
         if ok {
             echoes.landed(echo)
             selectedOnDesk = fixtures
+            selectionUnsure = false
             selectionClearFailed = false
         } else {
             echoes.failed(echo)
@@ -772,13 +811,13 @@ final class AppState: ObservableObject {
             // how it learns where their dimmer is.
             if let level { intensity.willSet(level: level / 100, fixtures: target) }
             let namesFixtures = !typing.hasPrefix("@")
-            enqueue(DeskPress(action: action, keys: keys, selects: namesFixtures, levelOnly: !namesFixtures, answer: { typed in
+            enqueue(DeskPress(action: action, keys: keys, selects: namesFixtures, levelOnly: !namesFixtures, fixtures: target, answer: { typed in
                 if let fixtures, let echo { self.selectionAnswered(echo, fixtures, ok: typed.ok) }
                 if let change { self.levelAnswered(change, ok: typed.ok) }
                 if typed.ok, level == nil, typing.contains("@") {
                     // "@ 5": 5% or 50% by Titan's setting, so not known any more.
                     self.programmer.forgetLevel(for: target)
-                    self.typedLevel = nil
+                    for fixture in target { self.typedLevels[fixture] = nil }
                     self.showTypedLevel()
                 }
                 guard typed.ok, let fixtures, let echo else {
@@ -1069,7 +1108,8 @@ final class AppState: ObservableObject {
         }
         flashRestore = nil
         programmer.clear()
-        typedLevel = nil
+        typedLevels = [:]
+        unfollowed = []
         kelvinFixtures = []
         deck.setCurrentKelvin(nil)
         showTypedLevel()
@@ -1143,7 +1183,9 @@ final class AppState: ObservableObject {
             if let answer = deskPresses[0].answer {
                 // A keypad line: on its own, so its result is its own.
                 let press = deskPresses.removeFirst()
-                let result = await typeOnDesk(press.action, keys: press.keys)
+                let (result, nothingTyped) = await typeOnDesk(press.action, keys: named(press, press.keys),
+                                                              selected: press.levelOnly ? press.fixtures : nil)
+                if !result.ok, !nothingTyped, press.selects { selectionUnsure = true }
                 answer(result)
                 if !result.ok { dropWhatFollowed(selection: press.selects) }
                 continue
@@ -1151,11 +1193,14 @@ final class AppState: ObservableObject {
             var batch: [DeskPress] = []
             var keys: [String] = []
             while let next = deskPresses.first, next.job == nil, next.answer == nil,
+                  !(next.levelOnly && batch.last?.levelOnly == true && batch.last?.fixtures != next.fixtures),
                   batch.isEmpty || keys.count + next.keys.count <= HostClient.maxDeskKeys {
                 batch.append(deskPresses.removeFirst())
                 keys += next.keys
             }
-            let result = await typeOnDesk(batch[0].action, keys: DeskKeys.coalesced(keys))
+            let (result, nothingTyped) = await typeOnDesk(batch[0].action, keys: named(batch[0], DeskKeys.coalesced(keys)),
+                                                          selected: batch[0].levelOnly ? batch[0].fixtures : nil)
+            if batch.contains(where: \.selects) { selectionUnsure = !result.ok && !nothingTyped }
             for press in batch {
                 if !result.ok, press.webAPIIfNotTyped {
                     finish(await (deskLink.commandClient ?? titan).perform(press.action),
@@ -1170,6 +1215,13 @@ final class AppState: ObservableObject {
             if !result.ok { dropWhatFollowed(selection: batch.contains(where: \.selects)) }
         }
         deskTyping = nil
+    }
+
+    /// A level's keys, with its fixtures named in front while the desk's
+    /// selection isn't known.
+    private func named(_ press: DeskPress, _ keys: [String]) -> [String] {
+        guard selectionUnsure, press.levelOnly, !press.fixtures.isEmpty else { return keys }
+        return DeskKeys.selecting(press.fixtures).dropLast() + keys
     }
 
     /// A line was refused, so the keys already waiting that counted on it
@@ -1319,7 +1371,7 @@ final class AppState: ObservableObject {
             fade(id, action, from: reached ?? uniform, to: 0, seconds: seconds, keyIndex: keyIndex)
             return
         }
-        enqueue(DeskPress(action: action, keys: DeskKeys.level(0), keyIndex: keyIndex, levelOnly: true, relative: true, hold: id,
+        enqueue(DeskPress(action: action, keys: DeskKeys.level(0), keyIndex: keyIndex, levelOnly: true, fixtures: fixtures, relative: true, hold: id,
                           answered: { result in if !result.ok { self.holds[id]?.downRefused = true } }))
     }
 
@@ -1349,8 +1401,10 @@ final class AppState: ObservableObject {
 
     /// Queues the lines that put a hold's lights back, then the selection
     /// there was. It's kept until the desk has confirmed them: refused, the
-    /// next Hold for 0% on these lights (or soon after, on any) still knows.
-    private func putBack(_ id: UUID, _ action: TitanAction, keyIndex: Int? = nil) {
+    /// next Hold for 0% on these lights (or soon after, on any) still knows,
+    /// and when nothing of the line was typed it's sent again by itself a few
+    /// times over about ten seconds.
+    private func putBack(_ id: UUID, _ action: TitanAction, keyIndex: Int? = nil, attempt: Int = 0) {
         guard holds[id] != nil else { return }
         holds[id]?.letGo()
         showTypedLevel()
@@ -1359,31 +1413,72 @@ final class AppState: ObservableObject {
             // Pressed again meanwhile, or CLEARed: nothing to put back now.
             guard let hold = self.holds[id], hold.generation == generation else { return }
             let selected = self.selectedOnDesk
-            var result = TitanResult(action: action, ok: true, statusCode: nil, milliseconds: 0, error: nil, date: Date())
-            var movedSelection = false
-            for line in hold.returnLines(selected: selected) {
-                let echo = line.selects.map { self.echoes.expect($0, passing: true) }
-                result = await self.typeOnDesk(action, keys: line.keys)
-                if let echo { if result.ok { self.echoes.landed(echo) } else { self.echoes.failed(echo) } }
-                guard result.ok else { break }
-                if let selects = line.selects {
-                    movedSelection = true
-                    self.selectedOnDesk = selects
-                }
-            }
+            let typed = await self.typeLines(hold, action)
+            var result = typed.result
+            let movedSelection = typed.movedSelection
             self.lightsAnswered(id, hold, result)
             if !result.ok, self.holds[id] != nil {
+                let again = typed.nothingTyped && attempt < Self.returnRetries.count
                 result = TitanResult(action: action, ok: false, statusCode: nil, milliseconds: result.milliseconds,
-                                     error: "The lights aren't back up. Press Hold for 0% again and let go to bring them back. " + (result.error ?? ""),
+                                     error: (again ? "The lights aren't back up yet, so TitanDeck is trying again. "
+                                                   : "The lights aren't back up. Press Hold for 0% again and let go to bring them back. ")
+                                         + (result.error ?? ""),
                                      date: result.date)
+                if again { self.putBackAgain(id, action, generation: hold.generation, attempt: attempt) }
+            } else if result.ok, attempt > 0, self.keypad.problem == self.returnProblem {
+                self.keypad.problem = nil
             }
             if movedSelection, let problem = await self.reselect(selected, action), result.ok {
                 result = TitanResult(action: action, ok: false, statusCode: nil, milliseconds: result.milliseconds,
                                      error: "The lights are back, but the selection isn't: " + problem, date: result.date)
             }
             self.finish(result, keypadLine: nil, keyIndex: keyIndex)
-            if !result.ok, keyIndex == nil { self.keypad.problem = result.error }
+            if !result.ok {
+                if keyIndex == nil { self.keypad.problem = result.error }
+                self.returnProblem = result.error
+            }
         }))
+    }
+
+    /// Seconds before each new try at putting lights back.
+    private static let returnRetries: [Double] = [0.5, 1, 2, 3, 4]
+
+    private func putBackAgain(_ id: UUID, _ action: TitanAction, generation: Int, attempt: Int) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.returnRetries[attempt]))
+            // Not if it's been pressed again, CLEARed, or sent back already.
+            guard let self, let hold = self.holds[id], hold.generation == generation, hold.isOwed else { return }
+            self.putBack(id, action, attempt: attempt + 1)
+        }
+    }
+
+    /// Types each light's own level, naming the fixtures where the selection
+    /// isn't exactly them. Stops at the first line refused.
+    private func typeLines(_ lights: DeskHold, _ action: TitanAction)
+        async -> (result: TitanResult, nothingTyped: Bool, landed: Set<Int>, movedSelection: Bool) {
+        var result = TitanResult(action: action, ok: true, statusCode: nil, milliseconds: 0, error: nil, date: Date())
+        var landed: Set<Int> = []
+        var moved = false
+        for line in lights.returnLines(selected: selectionUnsure ? [] : selectedOnDesk) {
+            let echo = line.selects.map { echoes.expect($0, passing: true) }
+            let typed = await typeOnDesk(action, keys: line.keys, selected: line.selects == nil ? lights.fixtures : nil)
+            result = typed.result
+            if let echo { if result.ok { echoes.landed(echo) } else { echoes.failed(echo) } }
+            guard result.ok else {
+                if line.selects != nil, !typed.nothingTyped {
+                    selectionUnsure = true
+                    moved = true
+                }
+                return (result, typed.nothingTyped, landed, moved)
+            }
+            landed.formUnion(line.selects ?? lights.fixtures)
+            if let selects = line.selects {
+                moved = true
+                selectedOnDesk = selects
+                selectionUnsure = false
+            }
+        }
+        return (result, false, landed, moved)
     }
 
     /// The lines that put a hold's lights back have been typed, or refused.
@@ -1400,7 +1495,10 @@ final class AppState: ObservableObject {
             rememberTyped(uniform, fixtures: hold.fixtures)
             if hold.isSame(as: deck.selectedFixtures) { intensity.deckSet(level: uniform) }
         } else {
-            typedLevel = nil
+            for (fixture, level) in hold.levels { rememberTyped(level, fixtures: [fixture]) }
+            if hold.isSame(as: deck.selectedFixtures), let first = deck.selectedFixtures.first.flatMap({ hold.levels[$0] }) {
+                intensity.deckSet(level: first)
+            }
         }
     }
 
@@ -1412,12 +1510,14 @@ final class AppState: ObservableObject {
         if fixtures.isEmpty {
             problem = await clearDeskSelection(.keypadClear)
         } else {
-            let typed = await typeOnDesk(action, keys: DeskKeys.selecting(fixtures))
+            let (typed, nothingTyped) = await typeOnDesk(action, keys: DeskKeys.selecting(fixtures))
+            if !typed.ok, !nothingTyped { selectionUnsure = true }
             problem = typed.ok ? nil : typed.error ?? "the line wasn't typed"
         }
         if problem == nil {
             echoes.landed(echo)
             selectedOnDesk = fixtures
+            selectionUnsure = false
         } else {
             echoes.failed(echo)
         }
@@ -1450,7 +1550,7 @@ final class AppState: ObservableObject {
                 guard !Task.isCancelled, let self else { return }
                 self.rampLevel = step.percent / 100
                 self.enqueue(DeskPress(action: action, keys: DeskKeys.level(step.percent), keyIndex: index == 0 ? keyIndex : nil,
-                                       levelOnly: true, isFade: true,
+                                       levelOnly: true, fixtures: self.holds[id]?.fixtures ?? [], isFade: true,
                                        answered: { result in if !result.ok { self.keypad.problem = result.error } }))
             }
             if let last {
@@ -1507,36 +1607,97 @@ final class AppState: ObservableObject {
 
     /// An intensity key typed on the desk as "@ level Enter", so it acts on
     /// the desk's own programmer (where the typed selection is): the current
-    /// level, or the one on its way, plus the nudge (+10% on 40% is 50%). All
-    /// the selected fixtures go to the same level.
+    /// level, or the one on its way, plus the nudge (+10% on 40% is 50%).
+    /// Lights at different levels each move from their own.
     private func nudgeOnDesk(_ action: TitanAction, by percent: Double, keyIndex: Int?) {
-        guard let level = currentLevel else {
-            finish(TitanResult(action: action, ok: false, statusCode: nil, milliseconds: 0, error: levelNotKnown, date: Date()),
+        let fixtures = deck.selectedFixtures
+        let lights: DeskHold
+        switch DeskHold.levels(for: fixtures, known: { level(of: $0) }) {
+        case .success(let levels):
+            lights = DeskHold(fixtures: fixtures, levels: levels)
+        case .failure(let problem):
+            let why = switch problem {
+            case .unknownLevel: levelNotKnown
+            case .tooManyLevels: "These lights are at too many different levels to move each from its own, so they were left alone. Select fewer at a time."
+            }
+            finish(TitanResult(action: action, ok: false, statusCode: nil, milliseconds: 0, error: why, date: Date()),
                    keypadLine: nil, keyIndex: keyIndex)
             return
         }
-        let fixtures = deck.selectedFixtures
+        guard let level = lights.uniform else {
+            nudgeEach(lights, action, by: percent, keyIndex: keyIndex)
+            return
+        }
         let target = DeskKeys.nudged(level * 100, by: percent)
         let change = expectLevel(target / 100, for: fixtures)
         intensity.willSet(level: target / 100, fixtures: fixtures)
-        enqueue(DeskPress(action: action, keys: DeskKeys.level(target), keyIndex: keyIndex, levelOnly: true, relative: true,
-                          answered: { self.levelAnswered(change, ok: $0.ok) }))
+        enqueue(DeskPress(action: action, keys: DeskKeys.level(target), keyIndex: keyIndex, levelOnly: true, fixtures: fixtures,
+                          relative: true, answered: { self.levelAnswered(change, ok: $0.ok) }))
+    }
+
+    /// Each light from its own level: a line for each new level with its
+    /// fixtures named, then the selection back. Pressed again while it's
+    /// still waiting, only the newest levels are typed.
+    private func nudgeEach(_ lights: DeskHold, _ action: TitanAction, by percent: Double, keyIndex: Int?) {
+        let waiting = deskPresses.last?.spread.flatMap { lights.isSame(as: $0.fixtures) ? $0 : nil }
+        let spread = waiting ?? SpreadNudge(fixtures: lights.fixtures)
+        spread.presses.append((action, keyIndex))
+        for (fixture, level) in lights.levels {
+            let target = DeskKeys.nudged(level * 100, by: percent) / 100
+            spread.levels[fixture] = target
+            spread.changes.append((fixture, expectLevel(target, for: [fixture])))
+        }
+        guard waiting == nil else { return }
+        let answer = { (result: TitanResult, landed: Set<Int>) in
+            for change in spread.changes { self.levelAnswered(change.id, ok: landed.contains(change.fixture)) }
+            for press in spread.presses {
+                self.finish(TitanResult(action: press.action, ok: result.ok, statusCode: nil, milliseconds: result.milliseconds,
+                                        error: result.error, date: result.date), keypadLine: nil, keyIndex: press.keyIndex)
+            }
+        }
+        enqueue(DeskPress(action: action, relative: true, answer: { answer($0, []) }, job: {
+            let target = DeskHold(fixtures: spread.fixtures, levels: spread.levels)
+            let selected = self.selectionUnsure ? spread.fixtures : self.selectedOnDesk
+            let typed = await self.typeLines(target, action)
+            var result = typed.result
+            if typed.movedSelection, let problem = await self.reselect(selected, action), result.ok {
+                result = TitanResult(action: action, ok: false, statusCode: nil, milliseconds: result.milliseconds,
+                                     error: "The levels changed, but the selection isn't back: " + problem, date: result.date)
+            } else if !result.ok, !typed.landed.isEmpty {
+                result = TitanResult(action: action, ok: false, statusCode: nil, milliseconds: result.milliseconds,
+                                     error: "Only some of the lights changed (\(DeckFlow.compactSelection(typed.landed.sorted()) ?? "")). " + (result.error ?? ""),
+                                     date: result.date)
+            }
+            answer(result, typed.landed)
+            if typed.landed.count == target.levels.count, target.isSame(as: self.deck.selectedFixtures),
+               let first = self.deck.selectedFixtures.first.flatMap({ target.levels[$0] }) {
+                self.intensity.deckSet(level: first)
+            }
+            if !typed.result.ok { self.dropWhatFollowed(selection: false) }
+        }, spread: spread))
     }
 
     /// Types keys on the Titan PC: through TitanDeck Host if it can, else
     /// through the remote desktop if it's connected. More than the Host takes
     /// at once (a long group, a long ALL) go in pieces one after the other,
     /// with nothing of the deck's in between; a piece refused part way is
-    /// backed out with Exit.
-    private func typeOnDesk(_ action: TitanAction, keys: [String]) async -> TitanResult {
+    /// backed out with Exit. `nothingTyped`: refused before the first key, so
+    /// it can be sent again as it is (Host 0.21.1 says).
+    /// - Parameter selected: the fixtures a level on its own is for.
+    private func typeOnDesk(_ action: TitanAction, keys: [String], selected: [Int]? = nil)
+        async -> (result: TitanResult, nothingTyped: Bool) {
         let start = Date()
         let size = HostClient.maxDeskKeys
         var typed = true
         var why: String?
+        var nothingTyped = false
         for first in stride(from: 0, to: keys.count, by: size) {
-            (typed, why) = await typeKeys(Array(keys[first ..< min(first + size, keys.count)]))
+            (typed, why, nothingTyped) = await typeKeys(Array(keys[first ..< min(first + size, keys.count)]), selected: selected)
             guard !typed else { continue }
-            if first > 0 { _ = await typeKeys(["exit"]) }
+            if first > 0 {
+                _ = await typeKeys(["exit"])
+                nothingTyped = false
+            }
             break
         }
         guard typed else {
@@ -1548,12 +1709,12 @@ final class AppState: ObservableObject {
                 ? "TitanDeck isn't paired with TitanDeck Host, and the remote desktop isn't connected"
                 : "TitanDeck Host didn't answer, and the remote desktop isn't connected")
             Log.titan("Keypad not typed on the desk: \(reason)")
-            return TitanResult(action: action, ok: false, statusCode: nil,
-                               milliseconds: Int((Date().timeIntervalSince(start) * 1000).rounded()),
-                               error: "Not typed on the desk: \(reason)", date: start)
+            return (TitanResult(action: action, ok: false, statusCode: nil,
+                                milliseconds: Int((Date().timeIntervalSince(start) * 1000).rounded()),
+                                error: "Not typed on the desk: \(reason)", date: start), nothingTyped)
         }
-        return TitanResult(action: action, ok: true, statusCode: nil,
-                          milliseconds: Int((Date().timeIntervalSince(start) * 1000).rounded()), error: nil, date: start)
+        return (TitanResult(action: action, ok: true, statusCode: nil,
+                            milliseconds: Int((Date().timeIntervalSince(start) * 1000).rounded()), error: nil, date: start), false)
     }
 
     /// A Titan action done by TitanDeck Host (0.14+), or nil when an older
@@ -1573,10 +1734,10 @@ final class AppState: ObservableObject {
     }
 
     /// Types keys on the PC through the Host, else the remote desktop.
-    private func typeKeys(_ keys: [String]) async -> (typed: Bool, why: String?) {
+    private func typeKeys(_ keys: [String], selected: [Int]? = nil) async -> (typed: Bool, why: String?, nothingTyped: Bool) {
         if let client = host.client {
             do {
-                let confirmed = try await client.typeOnDesk(keys)
+                let confirmed = try await client.typeOnDesk(keys, selected: selected)
                 if !confirmed, !warnedUnconfirmedTyping {
                     // A Host before 0.19 answers when the keys are queued, not typed.
                     warnedUnconfirmedTyping = true
@@ -1584,20 +1745,22 @@ final class AppState: ObservableObject {
                     connectionLog.record(.app, .info, warning)
                     keypad.problem = warning
                 }
-                return (true, nil)
+                return (true, nil, false)
+            } catch HostError.notTyped(let why) {
+                return (false, why, true)
             } catch {
                 // Never typed again through the remote desktop: the Host may
                 // have typed some of it, or refused for a reason (Titan not
                 // in front) that the remote desktop would type straight past.
-                return (false, error.localizedDescription)
+                return (false, error.localizedDescription, false)
             }
         }
         // No Host paired: the remote desktop's keyboard (not confirmed).
-        guard rdp.state == .connected else { return (false, nil) }
+        guard rdp.state == .connected else { return (false, nil, true) }
         for name in keys {
             for stroke in DeskKeys.strokes(for: name) { rdp.send(stroke) }
         }
-        return (true, nil)
+        return (true, nil, false)
     }
     /// Said once per launch.
     private var warnedUnconfirmedTyping = false

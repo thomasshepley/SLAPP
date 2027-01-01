@@ -192,6 +192,10 @@ each key land.
 - [ ] (0.51.1) Hold HOLD FOR 0%, change page while holding, let go: the lights
       come back. The same with CLEAR, and with another fixture selected.
 - [ ] (0.51.1) 1 0 1 @ 8 0 Enter, then +10 at once: 90%.
+- [ ] (0.51.1) 101 at 30%, 102 at 80%, both selected, +10: 40% and 90%, and
+      both are still selected.
+- [ ] (0.51.1) Two devices: select 101 on one and 102 on the other straight
+      after, then a level on each at once. Each light gets its own.
 - [ ] (0.51.1) 1 0 1 @ 5 0 Enter, then CLEAR at once: 50%, nothing selected.
 - [ ] 4 5 Enter, hold: it fades down over 5 s, release fades it back over 5 s.
       Does it come back to where it was, or does release drop it to the
