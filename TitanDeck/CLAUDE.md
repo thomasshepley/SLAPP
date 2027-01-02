@@ -98,6 +98,22 @@ briefly when they come up, and keep it conversational.
   `mock.lua`. The mock proves logic, not the console.
 - MA's software, libraries, images and show files never go in this repo (it's public).
 
+## Companion Shows and GDTF (0.56)
+
+- **One list of shows.** `Companion/Shows/` and the Showfile Starter both use `ShowRecipeStore.shared`, `ShowRecipe` and
+  `RigPlan`. Never make a second store on the same file (each would save over the other), nor a second way to address lights.
+  The Shows pages for fixtures and universes are the Starter's own views.
+- `ShowFile` is the `.slapp.json`: version 2 is a `ShowRecipe` and the added fixtures it uses; version 1 is the old web
+  app's, turned into rows that keep their addresses. Numbers from a file go through `ShowRecipe.inRange()`.
+- `PatchList` (lines, CSV) and `CheatSheet` (what's on the PDF) are pure; `CheatSheetPDF` only draws.
+- **GDTF** (`Companion/GDTF/`): `ZipArchive` reads the zip, `GDTFFile` the description. Pixels are written once and referred
+  to (`GeometryReference` with its `Break`s), so the geometry tree is walked to find where each channel lands; the old app
+  didn't, and got pixel lights' footprints wrong. Separate breaks are counted as one block, and a note says so. A Beam's
+  PowerConsumption is the light source only and 1000 W by default, so it's never used as the light's power.
+- Added lights live in `OwnFixtures` (own-fixtures.json); `CompanionLibrary.shared` is them and the bundled ones, so read it
+  afresh rather than keeping a copy. `Fixture.origin` is nil for bundled ones.
+- Left out on purpose: the old app's MA3 address macro (the Starter patches the console itself) and plot tagging (not asked for yet).
+
 ## Rule 1: never change project settings in Xcode's UI
 
 `TitanDeck.xcodeproj` is **generated** from `project.yml` by XcodeGen and is not
@@ -137,6 +153,8 @@ TitanDeck/
 │   │   │           GelSearch (+ ColourDistance), FXLibrary (FX index, pure)
 │   │   ├── Calc/   Photometry, Dimming, Stops, PowerBudget, Cable, Flicker, Exposure, LetterIndex,
 │   │   │           ColourMaths, Sun - pure maths ported from lighting-companion/src/services/calc
+│   │   ├── GDTF/   ZipArchive, GDTFFile (a .gdtf to a Fixture, pure), import and edit views
+│   │   ├── Shows/  ShowFile, PatchList, CheatSheet (pure), CheatSheetPDF, ShowsView, CheatSheetView
 │   │   └── Views/  CompanionView (split view), fixture library/detail/compare, one view per tool
 │   ├── MA/         grandMA consoles (0.48): ConsoleModel + ConsoleKey (the contract), Console/ (store, tab, layouts),
 │   │               MA3/ (link to our code on the console), MA2/ (web remote link), Starter/ (Showfile Starter)
@@ -188,9 +206,9 @@ them together (e.g. `deck.onAction` -> `titan.perform`). Keep it that way.
 | M10 | Apple Watch: cue list (0.46.1: the deck's GO keys, then Titan's named playbacks; tap = go, swipe = release) and a numbered GO button (tap, 0.43.1), via the iPhone app | Built - the user has it on a Watch |
 | M11 | Default deck: 15-key Stream Deck in portrait - Avolites keypad (digits, Exit, Enter, Clear, @), Intensity +/-1/5/10%, Playbacks; Menu key (hold 1 s since 0.17) opens a menu of layouts; Titan command line shown on the Deck tab | Built - test on Titan |
 | M12 | Companion tab, core: fixture library (search, filters, specs, DMX chart, compare), beam/photometry, stops, power + cable, colour + gels (RGB/HSI converter, green/magenta), flicker (per fixture, with fixes), sun on a map with a time slider, units & mains | Built |
-| M13 | Companion: shows, patch builder (packer), universe plan, PDF cheat sheet, CSV / MA3 / Titan exports, `.slapp.json` import/export | Next |
+| M13 | Companion: shows, patch sheet (the Starter's addressing), PDF cheat sheet, CSV, `.slapp.json` import/export (0.56) | Built - needs trying on the iPad |
 | M14 | Companion -> Titan: patch a show into Titan over the WebAPI (`Patch/SelectManufacturer`... `Fixtures/PatchFixturesToVacantHandles`), select / locate / highlight | Planned - DmxAssignment format and patch read-back unconfirmed |
-| M15 | Companion: plot tagging with PDFKit, GDTF import | Planned |
+| M15 | Companion: GDTF import (0.56) | Built - try it with makers' own files. Plot tagging with PDFKit still planned |
 | M16 | Send files to the PC, AirDrop style: a Windows shared folder connected in the Files app (iOS's own SMB client), picked once and kept as a security-scoped bookmark; Photos / Files / drag and drop / "Open in TitanDeck" from any app | Built - needs testing against the PC |
 | M17 | Wi-Fi tab from the UniFi console's local API (local admin login, no API key or internet): this iPad's AP and signal, channel map with neighbours, quietest channels, AP radios (channel, width, power, utilisation), weak clients, RF scans | Built - needs testing on the show network. Live spectral analysis stays in UniFi (it needs Ubiquiti's cloud) |
 | M18 H1 | TitanDeck Host for Windows (`TitanDeckHost/`): one install for the PC side - service, RDP checks and fixes, RDP Wrapper, pairing, files | Built - needs testing on the PC |

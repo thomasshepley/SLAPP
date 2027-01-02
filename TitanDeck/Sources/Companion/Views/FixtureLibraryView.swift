@@ -11,6 +11,7 @@ struct FixtureLibraryView: View {
     @State private var category: String?
     @State private var manufacturer: String?
     @State private var expanded: Set<String> = []
+    @State private var importing = false
 
     private var results: [Fixture] {
         library.search(search, category: category, manufacturer: manufacturer)
@@ -72,9 +73,14 @@ struct FixtureLibraryView: View {
         .searchable(text: $search, prompt: "Model, manufacturer or type")
         .navigationTitle("Fixtures")
         .navigationDestination(for: Fixture.self) { fixture in
-            FixtureDetailView(fixture: fixture, library: library)
+            // Looked up again, as one of your own may have been edited.
+            FixtureDetailView(fixture: library.fixture(id: fixture.id) ?? fixture, library: library)
         }
+        .gdtfImporter(isPresented: $importing)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add from GDTF", systemImage: "plus") { importing = true }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Picker("Type", selection: $category) {
@@ -145,6 +151,9 @@ struct FixtureDetailView: View {
     @State private var layoutOption = 0
     @State private var distance: Double = 3
     @State private var comparing = false
+    @State private var editing = false
+    @State private var confirmDelete = false
+    @Environment(\.dismiss) private var dismiss
 
     private var units: CompanionUnits { CompanionUnits(system: unitSystem) }
     private var mode: FixtureMode? { fixture.modes.first { $0.name == modeName } ?? fixture.modes.first }
@@ -172,6 +181,23 @@ struct FixtureDetailView: View {
             ToolbarItem(placement: .primaryAction) {
                 Button("Compare", systemImage: "rectangle.split.2x1") { comparing = true }
             }
+            if fixture.origin != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("Your Fixture", systemImage: "ellipsis.circle") {
+                        Button("Edit Details", systemImage: "pencil") { editing = true }
+                        Button("Delete...", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $editing) { OwnFixtureEditor(fixture: fixture) }
+        .confirmationDialog("Delete \(fixture.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                OwnFixtures.shared.remove(id: fixture.id)
+                dismiss()
+            }
+        } message: {
+            Text("Shows that use it keep its name, mode and channel count.")
         }
         .sheet(isPresented: $comparing) {
             NavigationStack {
@@ -202,6 +228,11 @@ struct FixtureDetailView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(.yellow.opacity(0.2), in: .capsule)
+                }
+                if fixture.origin != nil {
+                    Label(fixture.origin == Fixture.gdtfOrigin ? "Added from a GDTF file" : "Added with a show", systemImage: "square.and.arrow.down")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
         }

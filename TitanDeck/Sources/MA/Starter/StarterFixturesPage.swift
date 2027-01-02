@@ -262,8 +262,10 @@ private struct RigRowEditor: View {
 private struct RigFixtureChooser: View {
     let choose: (Fixture?) -> Void
     @State private var search = ""
+    @State private var importing = false
     @Environment(\.dismiss) private var dismiss
-    private let library = CompanionLibrary.shared
+    @ObservedObject private var own = OwnFixtures.shared
+    private var library: FixtureLibrary { CompanionLibrary.shared }
 
     var body: some View {
         let found = library.search(search)
@@ -272,6 +274,9 @@ private struct RigFixtureChooser: View {
                 Section {
                     Button { pick(nil) } label: {
                         Label("One that isn't listed", systemImage: "square.and.pencil")
+                    }
+                    Button { importing = true } label: {
+                        Label("Add one from a GDTF file", systemImage: "square.and.arrow.down")
                     }
                 }
                 Section {
@@ -283,6 +288,7 @@ private struct RigFixtureChooser: View {
             }
             .overlay { if found.isEmpty { ContentUnavailableView.search(text: search) } }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(library.fixtures.count) fixtures")
+            .gdtfImporter(isPresented: $importing)
             .navigationTitle("Choose Fixture")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -20,6 +20,12 @@ struct PowerToolView: View {
         }
     }
 
+    /// Starting from a whole list, a show's lights.
+    init(library: FixtureLibrary, items: [PowerBudget.Item]) {
+        self.library = library
+        _items = State(initialValue: items)
+    }
+
     private var result: PowerBudget.Result {
         PowerBudget.compute(items: items, voltage: voltage, distroRatingAmps: distroAmps)
     }

@@ -7,6 +7,17 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.56.0 - 2027-01-02 - Shows, patch sheet, PDF cheat sheet and GDTF
+
+- New in Companion: Shows. One for each job, with its lights, universes and notes. They're the same shows as the Showfile Starter's, so one made in either place is there in both, with the same addressing.
+- **Patch Sheet:** every light with its ID, mode and address, universe by universe. Share it as a CSV for a spreadsheet.
+- **Cheat Sheet:** the same as an A4 PDF to print or send, with a box to tick for each light and, if you want them, what every channel does in each mode you're using. If the plan has a clash, the sheet says so at the top.
+- **Power:** the show's total load, which opens in Power & Cable with every light already in. Lights with no power figure are named rather than left out quietly.
+- **Copy lights from another show.** Fixture IDs and addresses that are already taken are changed to fit.
+- **Share a show as a file** and open it on another iPad or iPhone. Show files from the old web app open too, with their addresses kept.
+- **Add fixtures from GDTF files** in the fixture library, or while choosing a light for a show. Pixel lights get every cell where it really lands. Power and brightness are often missing from a GDTF, so you can type them in, and importing a newer file keeps what you typed.
+- Tested with small sample GDTFs, not yet with a manufacturer's own file. Check the channel count against the manual the first time.
+
 ## 0.51.1 - 2027-01-01 - Hold for 0%, CLEAR and quick keys when keys overlap
 
 - **Hold for 0% brings the right lights back.** It now keeps which lights went down and what each was at, so they come back even if you change page, press CLEAR or select something else while holding. Lights at different levels each go back to their own.

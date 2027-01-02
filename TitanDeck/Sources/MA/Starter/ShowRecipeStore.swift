@@ -5,6 +5,10 @@ import Foundation
 /// The recipes, one per show, kept on this device.
 @MainActor
 final class ShowRecipeStore: ObservableObject {
+    /// The one everything uses: the Showfile Starter and the Companion's Shows
+    /// are two ways into the same list, so they mustn't each keep a copy.
+    static let shared = ShowRecipeStore()
+
     @Published private(set) var recipes: [ShowRecipe] = []
     @Published var selectedID: UUID? { didSet { if selectedID != oldValue { save() } } }
     /// Why the last save or load didn't work.
