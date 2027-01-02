@@ -1249,7 +1249,7 @@ final class AppState: ObservableObject {
     /// work (which way Titan took a fade, how the desk's selection cleared).
     private static func explainsSuccess(_ action: TitanAction) -> Bool {
         switch action {
-        case .setCueFade, .keypadClear: true
+        case .setCueFade, .keypadClear, .fireHandleFading, .releaseHandleFading: true
         default: false
         }
     }
@@ -1277,6 +1277,10 @@ final class AppState: ObservableObject {
         // What went wrong with a deck key, where it can be seen (0.45).
         if !result.ok, keyIndex != nil || keypadLine != nil {
             keypad.problem = result.error ?? "\(result.action.summary) didn't work"
+        }
+        // The cue went, but not at the speed asked for.
+        if result.ok, result.action.withoutFade != nil, let detail = result.detail {
+            keypad.problem = "\(result.action.summary): \(detail)"
         }
         // A level that didn't go out isn't one the live reading should follow.
         if !result.ok { intensity.cancelFollowCheck() }

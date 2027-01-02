@@ -7,6 +7,17 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.54.0 - 2027-01-02 - Six cues on Playbacks, and fades that don't touch the cue
+
+- **Six cues on the Playbacks page,** each with its release under it. Connect Cue puts a Titan cue on a GO, and that GO's REL goes with it. Cues you've already connected stay on GO 1 to 3.
+- GO still latches: press it again and it releases. REL always releases, whatever the deck thinks is live.
+- **New FADE key, in place of the six fade keys.** Pick a time and every GO and REL on connected cues goes out over it until you pick NORMAL, which leaves the timing to Titan as before. The key is orange while a fade is on, and it's remembered. Nothing is saved in your cues.
+- If Titan refuses the fade, the cue still goes, without it, and the deck says so.
+- **Why the old fade keys went:** Titan took the time and the cue kept its old one, every way we tried. One more way is in TitanDeck Host 0.21.2. To try it, give a key "Save a fade into a connected cue (test)" in the key editor.
+- If you've edited your deck but not its Playbacks page, that page changes too. One you've edited is left as it is: add the new keys from the key editor.
+- The Apple Watch's GO and release don't use the fade.
+- Update TitanDeck Host to 0.21.2 too. Not yet tried on a real Titan: check GO and REL with a fade on before a show.
+
 ## 0.51.1 - 2027-01-01 - Hold for 0%, CLEAR and quick keys when keys overlap
 
 - **Hold for 0% brings the right lights back.** It now keeps which lights went down and what each was at, so they come back even if you change page, press CLEAR or select something else while holding. Lights at different levels each go back to their own.

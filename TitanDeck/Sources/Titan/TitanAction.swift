@@ -47,7 +47,8 @@ enum TitanAction: Codable, Hashable {
     /// GO for whichever cue Connect Cue put on this deck slot (0 = GO 1). Local:
     /// the deck turns it into fireHandle for the assigned playback.
     case cueGo(slot: Int)
-    /// Opens the fade-time picker for a slot's cue. Local.
+    /// Opens the picker that saves a fade time into a slot's cue. Local. Off
+    /// the default page since 0.54: Titan took the time but the cue kept 0.
     case cueFade(slot: Int, fadeOut: Bool)
     /// Connect Cue: pick which Titan cues the GO slots fire. Local.
     case connectCue
@@ -80,12 +81,32 @@ enum TitanAction: Codable, Hashable {
     case setGroupMaster(titanId: Int, level: Double)
     /// Rig check: back to the whole selection after stepping (Titan's All).
     case allFixtures
+    /// Releases the cue Connect Cue put on this slot (0 = REL 1), live or not.
+    /// Local: the deck turns it into releaseHandle.
+    case cueRelease(slot: Int)
+    /// Opens the picker for the fade every GO and REL goes out with. Local.
+    case cueFadeTime
+    /// Fire a playback over a fade of its own (CueLists/PlayWithTime), leaving
+    /// the times saved in the cue alone.
+    case fireHandleFading(titanId: Int, seconds: Double)
+    /// Release a playback over a fade of its own.
+    case releaseHandleFading(titanId: Int, seconds: Double)
+
+    /// The same GO or release with no fade of its own, for when Titan won't
+    /// take the fade: a GO still has to go.
+    var withoutFade: TitanAction? {
+        switch self {
+        case .fireHandleFading(let id, _): .fireHandle(titanId: id)
+        case .releaseHandleFading(let id, _): .releaseHandle(titanId: id)
+        default: nil
+        }
+    }
 
     /// True for actions that go over the network to Titan.
     var isRemote: Bool {
         switch self {
         case .switchPage, .openSettings, .nextPage, .previousPage, .mainMenu, .colourPresets,
-             .cueGo, .cueFade, .connectCue, .deckChoice, .flashSelection: return false
+             .cueGo, .cueRelease, .cueFade, .cueFadeTime, .connectCue, .deckChoice, .flashSelection: return false
         default: return true
         }
     }
@@ -123,10 +144,14 @@ enum TitanAction: Codable, Hashable {
         case .recallWorkspace(let n): return "Workspace \(n)"
         case .cueGo(let slot): return "Cue GO \(slot + 1)"
         case .cueFade(let slot, let out): return "Cue \(slot + 1) fade \(out ? "out" : "in")"
+        case .cueRelease(let slot): return "Cue REL \(slot + 1)"
+        case .cueFadeTime: return "Fade for GO and REL"
         case .connectCue: return "Connect Cue"
         case .deckChoice: return "Deck choice"
         case .fireHandle(let id): return "Go handle \(id)"
         case .releaseHandle(let id): return "Release handle \(id)"
+        case .fireHandleFading(let id, let s): return "Go handle \(id) over \(TitanEndpoints.format(number: s))s"
+        case .releaseHandleFading(let id, let s): return "Release handle \(id) over \(TitanEndpoints.format(number: s))s"
         case .setCueFade(let id, let out, let s): return "Handle \(id) fade \(out ? "out" : "in") \(TitanEndpoints.format(number: s))s"
         case .flashSelection: return "Flash selection to 0%"
         case .toggleHighlight: return "Highlight"
@@ -148,6 +173,8 @@ enum DeckChoice: Codable, Hashable {
     case morePages(from: Int)
     case pickCue(titanId: Int)
     case fadeTime(Double)
+    /// GO and REL with no fade of their own: as the playback is set in Titan.
+    case normalFade
     /// From the colour temperatures straight back to the intensity keys.
     case intensity
     /// One key of the selection strip on Quick Keys (0 = the first): shows

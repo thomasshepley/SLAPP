@@ -80,6 +80,20 @@ enum TitanEndpoints {
                 ("fadeTime", "0"),
                 ("useMasterReleaseTime", "true"),
             ])
+        case .fireHandleFading(let id, let seconds):
+            // "Plays the playback but overrides the playback's fade time" (19.2 docs).
+            return script(host, port, "CueLists/PlayWithTime", [
+                ("handle_titanId", "\(id)"),
+                ("time", format(number: seconds)),
+            ])
+        case .releaseHandleFading(let id, let seconds):
+            // useMasterReleaseTime "true if we are to ignore the playback's
+            // release time": then it's released over fadeTime.
+            return script(host, port, "Playbacks/ReleasePlayback", [
+                ("handle_titanId", "\(id)"),
+                ("fadeTime", format(number: seconds)),
+                ("useMasterReleaseTime", "true"),
+            ])
         case .recallWorkspace(let n):
             return script(host, port, "Workspace/Apply", [("handle_userNumber", "\(n)")])
         case .toggleHighlight:
@@ -93,7 +107,7 @@ enum TitanEndpoints {
         case .keypadEnter, .keypadClear, .colourTemperature, .setCueFade, .dimmerFlash, .setGroupMaster:
             return nil   // several requests - TitanClient runs them
         case .switchPage, .openSettings, .nextPage, .previousPage, .mainMenu, .colourPresets,
-             .cueGo, .cueFade, .connectCue, .deckChoice, .flashSelection:
+             .cueGo, .cueRelease, .cueFade, .cueFadeTime, .connectCue, .deckChoice, .flashSelection:
             return nil
         }
     }

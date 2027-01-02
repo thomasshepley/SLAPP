@@ -236,7 +236,7 @@ struct KeyInspectorView: View {
             Stepper(value: $draft.percent, in: -100...100, step: 1) {
                 LabeledContent("Change", value: "\(draft.percent > 0 ? "+" : "")\(Int(draft.percent))%")
             }
-        case .cueGo:
+        case .cueGo, .cueRelease:
             Stepper("GO slot \(draft.slot)", value: $draft.slot, in: 1...32)
         case .cueFade:
             Stepper("GO slot \(draft.slot)", value: $draft.slot, in: 1...32)
@@ -263,7 +263,7 @@ struct KeyInspectorView: View {
                 LabeledContent("Kelvin", value: "\(draft.kelvin)K")
             }
         case .none, .nextPage, .previousPage, .openSettings, .keypadAt, .keypadEnter, .keypadExit,
-             .keypadClear, .keypadThro, .mainMenu, .colourPresets, .connectCue, .flashSelection,
+             .keypadClear, .keypadThro, .mainMenu, .colourPresets, .connectCue, .cueFadeTime, .flashSelection,
              .highlight, .nextFixture, .previousFixture, .allFixtures:
             EmptyView()
         }
@@ -289,7 +289,11 @@ struct KeyInspectorView: View {
         case .cueGo:
             Text("Fires whichever Titan cue Connect Cue put on this slot. Leave the label blank to show the cue's name.")
         case .cueFade:
-            Text("Shows the slot's fade time; press it on the deck to pick a new one. Setting cue times from the deck is new - check it on the console.")
+            Text("Tries to save a fade time into the slot's cue in Titan. So far Titan has taken the time and the cue has kept its old one, so check it on the console. To fade a cue from the deck, use Fade for GO and release.")
+        case .cueRelease:
+            Text("Releases whichever Titan cue Connect Cue put on this slot. Leave the label blank to show the cue's name.")
+        case .cueFadeTime:
+            Text("Picks the fade that every GO and release for a connected cue goes out with. Normal leaves it to Titan. Nothing is saved in the cue.")
         case .connectCue:
             Text("Turns the GO slot keys red: press one, then a Titan page, then a cue to put on it.")
         case .highlight, .nextFixture, .previousFixture, .allFixtures:

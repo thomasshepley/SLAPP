@@ -63,6 +63,28 @@ public class TitanRecipesTests
     }
 
     [Fact]
+    public void TheCueTimeMacroIsOnlyForASingleCueAndOpensItItself()
+    {
+        var macro = TitanRecipes.CueFadeAttempts(1903, fadeOut: false, 2.5, null, null, singleCue: true)[0];
+        Assert.True(macro.OpensCue);
+        Assert.Equal(
+        [
+            "/titan/script/2/Handles/ClearSelection",
+            "/titan/script/2/Playbacks/Editor/CueSelection/Clear",
+            "/titan/script/2/ActionScript/SetProperty?id=Playbacks.Editor.SelectedPlayback&value_titanId=1903",
+            "/titan/script/2/Playbacks/Editor/EnsurePlaybackCueSelected",
+            "/titan/script/2/ActionScript/SetProperty?id=Playbacks.Editor.Times.CueFadeInTime&value_time=2.5",
+            "/titan/script/2/Handles/ClearSelection",
+        ], macro.Calls.Select(c => c.PathAndQuery));
+        Assert.DoesNotContain(TitanRecipes.CueFadeAttempts(1903, fadeOut: false, 2.5, null, null), a => a.OpensCue);
+        Assert.Equal("/titan/script/2/Playbacks/IsCueHandle?handle_titanId=1903", TitanRecipes.IsSingleCue(1903).PathAndQuery);
+        Assert.True(TitanRecipes.SaysYes("true"));
+        Assert.True(TitanRecipes.SaysYes("\"True\""));
+        Assert.False(TitanRecipes.SaysYes("false"));
+        Assert.False(TitanRecipes.SaysYes(null));
+    }
+
+    [Fact]
     public void FadeOutOnTheCommandLineKeepsTheFadeIn()
     {
         var withIn = TitanRecipes.CueFadeAttempts(7, fadeOut: true, 3, otherSeconds: 1.5, current: null);

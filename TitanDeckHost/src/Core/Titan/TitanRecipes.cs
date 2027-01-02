@@ -13,7 +13,8 @@ public sealed record TitanCall(string Method, string PathAndQuery, string? Body 
 }
 
 /// <summary>One way of doing something on Titan: its calls, in order.</summary>
-public sealed record TitanAttempt(string Name, IReadOnlyList<TitanCall> Calls);
+/// <param name="OpensCue">It opens the cue itself, so nothing else should open it first.</param>
+public sealed record TitanAttempt(string Name, IReadOnlyList<TitanCall> Calls, bool OpensCue = false);
 
 /// <summary>
 /// The Titan 19 calls behind TitanDeck's cue fade and Clear keys, run by the
@@ -46,6 +47,12 @@ public static class TitanRecipes
 
     /// <summary>Lets go of the cue in the editor, so opening it again has to read it from the cue.</summary>
     public static TitanCall LetGo() => TitanCall.Script("Playbacks/Editor/CueSelection/Clear");
+
+    /// <summary>Whether a playback is a single cue (true), not a cue list or chase.</summary>
+    public static TitanCall IsSingleCue(int titanId) => TitanCall.Script("Playbacks/IsCueHandle", ("handle_titanId", Id(titanId)));
+
+    /// <summary>Titan's answer to <see cref="IsSingleCue"/>. Anything but a plain yes is a no.</summary>
+    public static bool SaysYes(string? answer) => answer?.Trim().Trim('"').Equals("true", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>Every playback handle, to find another one to open in between.</summary>
     public static TitanCall PlaybackHandles() => new("GET", "/titan/handles/Playbacks");
@@ -82,7 +89,10 @@ public static class TitanRecipes
     /// </summary>
     /// <param name="otherSeconds">The cue's other time (fade in when setting
     /// the fade out), for the command line's "TIME in AND out".</param>
-    public static IReadOnlyList<TitanAttempt> CueFadeAttempts(int titanId, bool fadeOut, double seconds, double? otherSeconds, string? current)
+    /// <param name="singleCue">Titan says the playback is a single cue: the
+    /// macro below picks the cue itself, so on a cue list it could retime
+    /// another one.</param>
+    public static IReadOnlyList<TitanAttempt> CueFadeAttempts(int titanId, bool fadeOut, double seconds, double? otherSeconds, string? current, bool singleCue = false)
     {
         var id = "Playbacks.Editor.Times." + FadeProperty(fadeOut);
         var value = Number(seconds);
@@ -107,6 +117,20 @@ public static class TitanRecipes
             new("SetProperty.Float", [TitanCall.Script("ActionScript/SetProperty/Float", ("id", id), ("value", value))]),
             new("SetProperty.Double", [TitanCall.Script("ActionScript/SetProperty/Double", ("id", id), ("value", value))]),
         };
+        // The last try (0.21.2): step for step the macro Titan users set cue
+        // times with (avosupport.de, "Playback - Set fade-in time"). It never
+        // opens the times menu or picks a cue by number, which every other way
+        // here does, and it lets go of the playback afterwards.
+        if (singleCue)
+            attempts.Insert(0, new("the cue-time macro",
+            [
+                TitanCall.Script("Handles/ClearSelection"),
+                LetGo(),
+                TitanCall.Script("ActionScript/SetProperty", ("id", "Playbacks.Editor.SelectedPlayback"), ("value_titanId", Id(titanId))),
+                TitanCall.Script("Playbacks/Editor/EnsurePlaybackCueSelected"),
+                setTime,
+                TitanCall.Script("Handles/ClearSelection"),
+            ], OpensCue: true));
         // Never CueSelection.SelectAll: on a cue list it would retime every cue.
         if (!fadeOut || otherSeconds is not null)
         {

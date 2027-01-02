@@ -86,11 +86,13 @@ final class DeckProfileTests: XCTestCase {
                        DeckFlow.cctPresets.map { TitanAction.colourTemperature(kelvin: $0) })
         XCTAssertEqual(colour.key(at: 13)?.action, .mainMenu)
         let playbacks = profile.pages[3]
-        XCTAssertEqual(playbacks.key(at: 0)?.action, .cueGo(slot: 0))
-        XCTAssertEqual(playbacks.key(at: 5)?.action, .cueFade(slot: 2, fadeOut: false))
-        XCTAssertEqual(playbacks.key(at: 6)?.action, .cueFade(slot: 0, fadeOut: true))
-        XCTAssertEqual(playbacks.key(at: 10)?.action, .connectCue)
-        XCTAssertEqual(playbacks.key(at: 13)?.action, .mainMenu)
+        XCTAssertEqual((0...14).map { playbacks.key(at: $0)?.action }, [
+            .cueGo(slot: 0), .cueGo(slot: 1), .cueGo(slot: 2),
+            .cueRelease(slot: 0), .cueRelease(slot: 1), .cueRelease(slot: 2),
+            .cueGo(slot: 3), .cueGo(slot: 4), .cueGo(slot: 5),
+            .cueRelease(slot: 3), .cueRelease(slot: 4), .cueRelease(slot: 5),
+            .connectCue, .mainMenu, .cueFadeTime,
+        ], "six cues, each with its release under it")
     }
 
     func testEveryDefaultPageHasMenu() {

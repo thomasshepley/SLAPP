@@ -24,6 +24,8 @@ enum DeckFlow {
         case titanCues(slot: Int, page: Int, fromConnect: Bool, returnTo: Int)
         /// Fade times for a slot's cue.
         case fadePicker(slot: Int, fadeOut: Bool, returnTo: Int)
+        /// The fade GO and REL go out with.
+        case goFade(returnTo: Int)
         /// The Slate Book: slate, take, day/night, FX.
         case slate(returnTo: Int)
         /// Rig check: Highlight, Fix -1, Fix +1.
@@ -55,7 +57,7 @@ enum DeckFlow {
         var returnTo: Int {
             switch self {
             case .menu: return 0
-            case .selection(let page), .colour(let page), .connectCue(let page), .slate(let page),
+            case .selection(let page), .colour(let page), .connectCue(let page), .goFade(let page), .slate(let page),
                  .rig(let page), .masters(let page), .masterLevel(_, let page): return page
             case .fx(let page), .fxVersions(_, let page), .fxLayerPick(_, let page), .fxLayer(_, let page),
                  .fxLevel(_, _, let page), .fxFixtures(_, let page), .fxFaderLevel(_, let page): return page

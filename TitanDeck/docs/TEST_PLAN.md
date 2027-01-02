@@ -173,17 +173,24 @@ each key land.
 
 ## 5d. Playbacks page and flash (0.14)
 
-- [ ] Playbacks page: three GO keys reading GO 1 / GO 2 / GO 3, Fade In and
-      Fade Out rows under them, Connect Cue below.
+- [ ] (0.54) Playbacks page: GO 1-3, REL 1-3, GO 4-6, REL 4-6, then Connect
+      Cue, Menu and FADE NORMAL.
 - [ ] Connect Cue: the GOs go red (PICK). Tap one: the deck lists Titan pages
       that have playbacks, then the cues on the page you pick, live ones green.
       Pick one: the GO shows its legend. With more pages than keys, MORE pages on.
 - [ ] Connect Cue again: Unassign under a filled GO empties it. Done goes back.
 - [ ] GO fires the cue (the key lights while it's live). A GO or fade key with
       nothing on it just flashes red. DONE fits on one line.
-- [ ] Fade In: the picker offers 0, 0.1, 0.2, 0.25, 0.3, 0.5, 1, 3 and 5 s. Pick 5s. Open the cue in Titan: is its fade in now 5 s? Same for
-      Fade Out. **Experimental:** if Titan's time doesn't change, note what the
-      log says (the request body format isn't documented).
+- [ ] (0.54) GO 4 fires its cue, GO 4 again releases it, REL 4 releases it too.
+- [ ] (0.54) FADE > 3s (the key goes orange), then GO on a single cue: does it
+      come up over 3 s? If nothing comes up at all, PlayWithTime is for cue
+      lists only: note it and go back to NORMAL.
+- [ ] (0.54) The same on a cue list. Then REL with 3s: does it go out over 3 s?
+- [ ] (0.54) FADE > NORMAL: GO and REL time as they did before.
+- [ ] (0.54, Host 0.21.2) The last try at saving a fade: in the key editor give
+      a spare key "Save a fade into a connected cue (test)", press it, pick 3s,
+      then open Edit Times on the cue in Titan. 3 or still 0? Send the
+      Host's Titan log either way.
 - [ ] Settings > Deck > Flash fades: add 1-99, 5 s.
 - [ ] 1 0 2 Enter, hold HOLD FOR 0%: the fixture snaps to 0 and comes back on
       release.
