@@ -325,6 +325,15 @@ TitanDeckHost/
   (effects). Nothing is logged until the day's first TAKE/NEW SLATE; at most
   `SlateBook.MaxEntries` lines a day. One file per local day, written via a
   temp file; the slate showing carries over in `state.json`.
+- **Slates as Titan cues (0.23, Test mode; `SlateCueRecipes`, `SlateCueRunner` in Core, `SlateCueService`,
+  Data\SlateBook\cues.json):** `Playbacks/StoreCue?group=PlaybackWindow&index=N` with `Playbacks.RecordMode` =
+  `RecordCueModeStage`, because the 4430 user's own programmer is empty. StoreCue records on whichever page is
+  showing, so N is one past the highest index used on ANY page; Titan also refuses a button in use (Avolites
+  forum). Never call `ReplacePlaybackCue`, never retry StoreCue, always put the record mode back. The legend is set
+  with `Handles/SetSourceHandleFromHandle`, `Handles.PendingLegend`, `Handles/SetLegend`; the source handles are
+  cleared first because SetLegend renames all of them. A cue is only fired when titanId AND legend still match.
+  From api.avolites.com/19.2 and avosupport.de, not a desk. The older `/slate` calls are shared with the LX Cart:
+  don't change their shapes.
 - **Updates** (`HostUpdate`/`HostUpdater`): only releases tagged `host-v*` with a
   `TitanDeckHost-Setup-*.exe` asset under
   `https://github.com/thomasshepley/SLAPP/releases/download/host-v`, verified

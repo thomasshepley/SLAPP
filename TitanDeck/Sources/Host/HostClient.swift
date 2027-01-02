@@ -286,9 +286,26 @@ struct HostClient: Sendable {
         return try await send(request)
     }
 
-    private func slatePost<Body: Encodable, Answer: Decodable>(_ path: String, body: Body?) async throws -> Answer {
+    /// The slates saved as Titan cues (Host 0.23+), checked against Titan.
+    func slateCues() async throws -> HostSlateCues {
+        var request = try request("slate/cues")
+        request.timeoutInterval = 5
+        return try await send(request)
+    }
+
+    /// Records a line of the book on Titan; today's newest with no id.
+    func slateCueSave(day: String? = nil, id: Int? = nil) async throws -> HostSlateCueAction {
+        try await slatePost("slate/cues/save", body: HostSlateCueSaveRequest(day: day, id: id), timeout: 40)
+    }
+
+    /// Fires a slate's cue, or "release" or "forget" it.
+    func slateCue(_ action: String, id: String) async throws -> HostSlateCueAction {
+        try await slatePost("slate/cues/\(action)", body: HostSlateCueRequest(id: id), timeout: 20)
+    }
+
+    private func slatePost<Body: Encodable, Answer: Decodable>(_ path: String, body: Body?, timeout: TimeInterval = 4) async throws -> Answer {
         var request = try request(path, method: "POST")
-        request.timeoutInterval = 4
+        request.timeoutInterval = timeout
         if let body {
             request.httpBody = try HostAPI.encoder.encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

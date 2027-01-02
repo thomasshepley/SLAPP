@@ -236,6 +236,23 @@ public sealed record SlateNoteRequest(string Day, long Id, string? Note);
 /// <summary>`GET /api/v1/slate/match`: what's different now from a line of the book (Before = then, After = now).</summary>
 public sealed record SlateMatchDto(SlateEntryDto Entry, IReadOnlyList<LookChangeDto> Differences, bool Listening);
 
+/// <summary>A line of the Slate Book saved as a Titan cue (Host 0.23+). State is "ready", "live",
+/// "missing", "changed" (not the cue that was saved any more) or "unknown" (Titan isn't answering).</summary>
+public sealed record SlateCueDto(string Id, string Day, long EntryId, string Slate, int Take, bool Night, bool Fx,
+    DateTimeOffset Saved, string Legend, string Place, string State);
+
+/// <summary>`GET /api/v1/slate/cues`: newest first. Allowed is false in Show mode (releasing still works).</summary>
+public sealed record SlateCuesDto(IReadOnlyList<SlateCueDto> Cues, bool Allowed, string? Problem);
+
+/// <summary>`POST /api/v1/slate/cues/save`: a line to record on Titan; today's newest when nothing's given.</summary>
+public sealed record SlateCueSaveRequest(string? Day, long? Id);
+
+/// <summary>`POST /api/v1/slate/cues/recall|release|forget`.</summary>
+public sealed record SlateCueRequest(string Id);
+
+/// <summary>What happened, in a line, with every step.</summary>
+public sealed record SlateCueActionDto(bool Ok, string Message, IReadOnlyList<string> Steps, SlateCueDto? Cue);
+
 /// <summary>`POST /api/v1/actions/cue-fade`: a cue's fade time, set by the Host (Host 0.14+).</summary>
 public sealed record CueFadeRequest(int TitanId, bool FadeOut, double Seconds);
 

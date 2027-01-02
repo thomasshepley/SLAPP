@@ -169,6 +169,12 @@ enum DeckChoice: Codable, Hashable {
     case slateNight
     /// Slate page: FX shot or not.
     case slateFx
+    /// Slate page (Test mode): records the newest line as a Titan cue.
+    case slateSaveCue
+    /// Slate page (Test mode): the saved slates, to recall one.
+    case openSlateCues
+    /// Saved slates: recall or release this one; the first press only arms it.
+    case slateCue(String)
     /// The main menu's way to the Rig page (Highlight, Next and Previous fixture).
     case openRig
     /// The main menu's way to the Masters page (the group masters on Titan's page 60).

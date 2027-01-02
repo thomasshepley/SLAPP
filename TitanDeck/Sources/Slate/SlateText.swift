@@ -38,6 +38,43 @@ enum SlateText {
         }
     }
 
+    // MARK: Slates as Titan cues
+
+    /// "SL 112A\nTK 3" for a saved slate's key.
+    static func cueKey(_ cue: HostSlateCue) -> String { "SL \(cue.slate)\nTK \(cue.take)" }
+
+    static func cueState(_ cue: HostSlateCue) -> String {
+        switch cue.state {
+        case "live": "Playing"
+        case "ready": "Ready"
+        case "missing": "Not in the show Titan has open"
+        case "changed": "Renamed or recorded over on Titan"
+        default: "Titan isn't answering"
+        }
+    }
+
+    /// What the stage looks like after a recall.
+    static func recalled(_ match: HostSlateMatch?) -> String {
+        guard let match, match.listening else { return "No sACN to check the stage against." }
+        guard !match.differences.isEmpty else { return "The stage matches the slate." }
+        let worst = worstFirst(match.differences).prefix(3).map(describe).joined(separator: ", ")
+        let count = match.differences.count
+        return "\(count) thing\(count == 1 ? " is" : "s are") still different (\(worst)\(count > 3 ? "..." : "")). Another playback or the programmer may be holding them."
+    }
+
+    /// The same cues with nothing known about them on Titan, so none can be recalled.
+    static func unchecked(_ cues: HostSlateCues, problem: String) -> HostSlateCues {
+        var shown = cues
+        for index in shown.cues.indices { shown.cues[index].state = "unknown" }
+        shown.problem = problem
+        return shown
+    }
+
+    static func cueProblem(_ error: Error) -> String {
+        if case HostError.server(404, nil) = error { return "Saving slates as Titan cues needs TitanDeck Host 0.23 or later." }
+        return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+
     /// One take of a slate: the line that started it (nil when the day began
     /// mid-slate) and the changes during it, oldest first.
     struct Take: Identifiable, Equatable {

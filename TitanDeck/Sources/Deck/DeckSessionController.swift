@@ -17,7 +17,9 @@ final class DeckSessionController: ObservableObject {
     @Published private(set) var currentPageIndex = 0
     /// A page shown in place of the profile page: the main menu, or Quick
     /// Keys after a selection.
-    @Published private(set) var flowOverlay: DeckFlow.Overlay?
+    @Published private(set) var flowOverlay: DeckFlow.Overlay? {
+        didSet { if flowOverlay != oldValue { armedSlate = nil } }
+    }
     /// True while the main menu of layouts is showing instead of a page.
     var isShowingMenu: Bool { flowOverlay == .menu }
     @Published private(set) var profile: DeckProfile
@@ -107,6 +109,33 @@ final class DeckSessionController: ObservableObject {
             redraw()
         }
     }
+    /// SAVE CUE, or a saved slate's second press (the Int is the key).
+    var onSlateCue: ((SlateStore.CueAction, Int) -> Void)?
+    /// Called when the saved slates come up, to ask the Host for them.
+    var onNeedSlateCues: (() -> Void)?
+    /// The slates saved as Titan cues, for the Recall page.
+    var slateCues: HostSlateCues? {
+        didSet {
+            guard slateCues != oldValue, case .slateCues? = flowOverlay else { return }
+            redraw()
+        }
+    }
+    /// The saved slate that's been pressed once; let go of after a few
+    /// seconds, or when the deck shows anything else.
+    private(set) var armedSlate: DeckSlateCues.Armed? {
+        didSet {
+            guard armedSlate != oldValue else { return }
+            disarm?.cancel()
+            guard let armed = armedSlate else { return }
+            disarm = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(DeckSlateCues.window * 1_000_000_000))
+                guard !Task.isCancelled, let self, self.armedSlate == armed else { return }
+                self.armedSlate = nil
+                if case .slateCues? = self.flowOverlay { self.redraw() }
+            }
+        }
+    }
+    private var disarm: Task<Void, Never>?
     /// The selection's colour temperature, when known (Titan's active CCT
     /// palette, or the last one the deck applied): shown on the CCT keys.
     @Published private(set) var currentKelvin: Int?
@@ -201,7 +230,9 @@ final class DeckSessionController: ObservableObject {
             return DeckCues.fadePage(current: fadeOut ? cue?.fadeOut : cue?.fadeIn, fadeOut: fadeOut,
                                      keyCount: profile.keyCount)
         case .slate(let returnTo)?:
-            return DeckFlow.slatePage(profile: profile, returnTo: returnTo)
+            return DeckFlow.slatePage(profile: profile, returnTo: returnTo, cues: fxEnabled)
+        case .slateCues?:
+            return DeckSlateCues.page(slateCues, armed: armedSlate, keyCount: profile.keyCount)
         case .rig(let returnTo)?:
             return DeckFlow.rigPage(profile: profile, returnTo: returnTo, highlightOn: highlightOn)
         case .masters?:
@@ -392,6 +423,7 @@ final class DeckSessionController: ObservableObject {
         case .fxFixtures?: onNeedFXZones?()
         case .groups(let set, _)?: onNeedGroups?(set)
         case .colour?: onColourShown?()
+        case .slateCues?: onNeedSlateCues?()
         default: break
         }
         flowOverlay = overlay
@@ -633,6 +665,15 @@ final class DeckSessionController: ObservableObject {
             show(.slate(returnTo: DeckFlow.keypadPageIndex(in: profile) ?? currentPageIndex))
             return
         }
+        if case .slateSaveCue = choice {
+            setOverlay(.pressed, at: index)
+            onSlateCue?(.save(nil), index)
+            return
+        }
+        if case .openSlateCues = choice, let home = flowOverlay?.returnTo {
+            show(.slateCues(returnTo: home))
+            return
+        }
         if case .openRig = choice {
             show(.rig(returnTo: DeckFlow.keypadPageIndex(in: profile) ?? currentPageIndex))
             return
@@ -684,6 +725,22 @@ final class DeckSessionController: ObservableObject {
             onAction?(.setGroupMaster(titanId: titanId, level: level), index)
             masterLevels[titanId] = level
             show(.masters(returnTo: home))
+        case (.slateCue(let id), .slateCues):
+            guard let cue = slateCues?.cues.first(where: { $0.id == id && $0.isThere }) else { return }
+            switch DeckSlateCues.press(cue, armed: armedSlate, now: Date()) {
+            case .arm(let armed):
+                armedSlate = armed
+                redraw()
+            case .go(let action):
+                armedSlate = nil
+                redraw()
+                setOverlay(.pressed, at: index)
+                onSlateCue?(action, index)
+            case .ignore:
+                break
+            }
+        case (.back, .slateCues):
+            show(.slate(returnTo: home))
         case (.back, .masterLevel):
             show(.masters(returnTo: home))
         // FX (Test mode).

@@ -165,6 +165,21 @@ final class AppState: ObservableObject {
                 }
             }
         }
+        deck.onSlateCue = { [weak self] action, keyIndex in
+            guard let self else { return }
+            Task {
+                let ok = await self.slates.perform(action)
+                self.deck.report(success: ok, forKey: keyIndex)
+                if let message = self.slates.cueMessage { self.connectionLog.record(.key, .info, "Slate cue: \(message)") }
+            }
+        }
+        deck.onNeedSlateCues = { [weak self] in
+            guard let self else { return }
+            Task { await self.slates.refreshCues() }
+        }
+        slates.onCues = { [weak self] cues in
+            self?.deck.slateCues = cues
+        }
         slates.onState = { [weak self] state in
             self?.deck.slateState = state
         }
@@ -178,6 +193,7 @@ final class AppState: ObservableObject {
             while !Task.isCancelled {
                 guard let self else { return }
                 if case .slate? = self.deck.flowOverlay { await self.slates.refreshState() }
+                if case .slateCues? = self.deck.flowOverlay { await self.slates.refreshCues() }
                 try? await Task.sleep(for: .seconds(3))
             }
         }

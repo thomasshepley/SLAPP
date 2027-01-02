@@ -6,6 +6,15 @@ until it's show-ready (1.0): MINOR for features, PATCH for fixes. Keep
 (ChangelogTests checks). Each version is published as a GitHub release
 `host-v<version>` with the installer attached.
 
+## 0.23.0 - 2027-01-02 - Slates as Titan cues
+
+- **Records a slate from the Slate Book as a cue on Titan, and recalls or releases it** (Test mode; releasing works in Show mode too). It uses Titan's Record Stage, so it saves what's lit and not what's in a programmer, then puts the record mode back.
+- Cues go on a button that's free on every page of the Playbacks window. Nothing is ever replaced or deleted, and a recording isn't tried twice.
+- It won't record if the lights have changed since the slate was logged, if Titan doesn't list its playbacks, or if it can't read the record mode. A slow answer from Titan isn't trusted.
+- A cue is only recalled or released if Titan still has it under the name the Host gave it.
+- The Slate Book calls that other devices use are unchanged.
+- Tried against a stand-in for Titan, not yet on a real one.
+
 ## 0.21.1 - 2027-01-01 - CLEAR always reaches the desk, and two devices don't clash
 
 - **Fixed: CLEAR could say it worked and leave the desk's selection.** The Host sent nothing when its own copy of the selection was empty, and that copy can be wrong: a fixture with no user number, one missing from Titan's CITP list, or a link that has only just come back. Now it always tells Titan when CITP is linked.

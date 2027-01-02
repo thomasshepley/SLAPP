@@ -342,6 +342,33 @@ never talks to Titan. Needs the Host paired and Titan's sACN reaching the PC.
       calendar menu shows earlier days.
 - [ ] Unplug the network (no sACN): NEW SLATE flashes red and the tab says why.
 
+### Slates as Titan cues (TitanDeck 0.55, Host 0.23, Test mode)
+
+Never tried on a real Titan. Use a **copy of a show**, away from a show. The
+Titan log says what Titan answered to each step.
+
+- [ ] Put the desk in Record By Fixture, with cues on two or more pages of the
+      Playbacks window. Show a page other than the first. Light something, NEW
+      SLATE, then **SAVE CUE**. The Slates tab gives its name and place.
+- [ ] On the desk: one new button there, named "SL ... TK1 ...". Every other
+      cue is where it was, with its own name. The record mode is unchanged.
+- [ ] Do the same with levels only in the desk's programmer, then only from a
+      playback: both are in the cue.
+- [ ] Change the lights and press SAVE CUE within 3 seconds: refused.
+- [ ] Clear, release everything, then **RECALL** and press the slate once:
+      nothing changes on stage. Press again: the look is back, and the Slates
+      tab says it matches. Note the fade it uses.
+- [ ] Save a second, different slate. Recall one then the other: the first is
+      released, with no blackout in between. One of your own playbacks left
+      running stays running, and the tab lists what's different.
+- [ ] With lights held in the desk's programmer, recall: the tab says what
+      doesn't match.
+- [ ] Rename a saved cue on the desk, delete another: neither can be recalled.
+- [ ] Load a different show: the saved slates say they aren't in it.
+- [ ] Pull a grand master or group master down and save: does the cue hold the
+      reduced levels?
+- [ ] Host in Show mode: saving and recalling refused, Release still works.
+
 
 - [ ] Settings → Remote desktop: PC address (blank uses the Titan address),
       Windows user and password, then **Connect**.
