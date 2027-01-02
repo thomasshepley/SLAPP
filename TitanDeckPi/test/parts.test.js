@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { start } from '../server.js';
+import { Echoes } from '../src/echoes.js';
 import { readAddress } from '../src/host.js';
 import { Level } from '../src/level.js';
 import { Store } from '../src/store.js';
@@ -15,12 +16,12 @@ test('lines are typed in order, quick nudges as one, stale ones never', async ()
   const typed = [], gates = [];
   const typing = new Typing((line) => { typed.push(line[0]); return new Promise((resolve) => { gates.push(resolve); }); }, { now: () => now });
   const first = typing.add(['a']);
-  const replaced = typing.add(['b'], { level: '1' });
-  const kept = typing.add(['c'], { level: '1' });
-  const other = typing.add(['d'], { level: '2' });   // other fixtures: not the same nudge
+  const replaced = typing.add(['b'], { level: [1] });
+  const kept = typing.add(['c'], { level: [1] });
+  const other = typing.add(['d'], { level: [2] });   // other fixtures: not the same nudge
   gates.shift()(); await first;
-  assert.equal((await replaced).replaced, true);
   gates.shift()(); await kept;
+  assert.equal((await replaced).replaced, true);
   const late = typing.add(['e']), back = typing.add(['f'], { must: true });
   now = 5000;
   gates.shift()(); await other;
@@ -33,13 +34,33 @@ test('lines are typed in order, quick nudges as one, stale ones never', async ()
 test("a live reading that doesn't follow the deck isn't trusted", () => {
   let now = 0;
   const level = new Level(() => now);
-  level.wasSet([1], 0.5);
+  level.wasSet(new Map([[1, 0.5]]));
   now = 3500;
   level.read(1, 0.2);
-  assert.deepEqual(level.current([1]), { level: 0.5, live: false });
+  assert.deepEqual(level.of(1), { level: 0.5, live: false });
   level.read(1, 0.5);
-  assert.deepEqual(level.current([1]), { level: 0.5, live: true });
-  assert.equal(level.current([2]).level, null);
+  assert.deepEqual(level.of(1), { level: 0.5, live: true });
+  assert.equal(level.current([2]).levels, null);
+});
+
+test('levels that differ are kept apart, and a gap among them is not guessed', () => {
+  const level = new Level();
+  level.wasSet(new Map([[1, 0.3], [2, 0.8]]));
+  assert.deepEqual([...level.current([1, 2]).levels], [[1, 0.3], [2, 0.8]]);
+  assert.equal(level.current([1, 2, 3]).levels, null);
+  assert.deepEqual([...level.current([1, 3]).levels], [[1, 0.3], [3, 0.3]]);
+});
+
+test("our own selections coming back late aren't the desk changing its mind", () => {
+  let now = 0;
+  const echoes = new Echoes(() => now);
+  const first = echoes.expect([101]), second = echoes.expect([102]);
+  first.landed(); second.landed();
+  assert.equal(echoes.isStale([101]), true);
+  assert.equal(echoes.isStale([102]), false);
+  assert.equal(echoes.isStale([7]), false);
+  now = 4000;   // settled: if it still says 101, it means it
+  assert.equal(echoes.isStale([101]), false);
 });
 
 test("Titan's answers, in the shapes it gives them", () => {

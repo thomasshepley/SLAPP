@@ -162,7 +162,7 @@ public sealed class DeskLineRouter
             {
                 _open = finished ? null : open;
                 _openAt = now;
-                return new DeskRoutePick(open, "the rest of a line that started this way",
+                return new DeskRoutePick(open, open == state.Route ? null : "the rest of a line that started this way",
                     state.CantCarry(open, keys) is { } cant ? cant + ", and the line had already started going that way." : null);
             }
             var route = state.Route;

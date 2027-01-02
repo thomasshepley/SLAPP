@@ -80,6 +80,19 @@ final class HostAPITests: XCTestCase {
         let fixRefused = HostError.from(status: 403, body: Data(#"{"success":false,"message":"That fix has to be done on the PC."}"#.utf8))
         XCTAssertEqual(fixRefused, .refused("That fix has to be done on the PC."))
         XCTAssertEqual(HostError.from(status: 500, body: Data()), .server(500, nil))
+        // Only a line the Host says it typed nothing of may be sent again by itself.
+        XCTAssertEqual(HostError.from(status: 409, body: Data(#"{"error":"Titan isn't in front","nothingTyped":true}"#.utf8)),
+                       .notTyped("Titan isn't in front"))
+        XCTAssertEqual(HostError.from(status: 409, body: Data(#"{"error":"Not confirmed","nothingTyped":false}"#.utf8)),
+                       .server(409, "Not confirmed"))
+        XCTAssertEqual(HostError.from(status: 409, body: Data(#"{"error":"An older Host"}"#.utf8)), .server(409, "An older Host"))
+    }
+
+    func testDeskKeysSayWhatALevelIsFor() throws {
+        let level = try HostAPI.encoder.encode(HostDeskKeysRequest(keys: ["@", "5", "0", "enter"], selected: [101]))
+        XCTAssertTrue(String(decoding: level, as: UTF8.self).contains(#""selected":[101]"#))
+        let line = try HostAPI.encoder.encode(HostDeskKeysRequest(keys: ["1", "enter"]))
+        XCTAssertFalse(String(decoding: line, as: UTF8.self).contains("selected"))
     }
 
     func testBuildsURLs() {

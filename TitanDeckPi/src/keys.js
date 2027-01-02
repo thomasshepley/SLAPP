@@ -70,6 +70,20 @@ export function selectingKeys(fixtures) {
   return keys.length ? [...keys, 'enter'] : [];
 }
 
+/** The most keys one press may take to put lights at different levels. */
+const MAX_SPREAD = 96;
+
+/** Fixtures (fixture -> percent) each to its own level: a line for every
+ * level, naming its fixtures, as [{fixtures, keys}]. Null when there are so
+ * many levels it'd take too long. */
+export function levelLines(percents) {
+  const byLevel = new Map();
+  for (const [fixture, percent] of percents) byLevel.set(percent, [...(byLevel.get(percent) ?? []), fixture]);
+  const lines = [...byLevel].sort(([a], [b]) => a - b)
+    .map(([percent, fixtures]) => ({ fixtures, keys: [...selectingKeys(fixtures).slice(0, -1), ...levelKeys(percent)] }));
+  return lines.reduce((n, line) => n + line.keys.length, 0) <= MAX_SPREAD ? lines : null;
+}
+
 /** A faded flash as levels typed in steps: about three a second, 12 at most,
  * ending exactly on `to` (percent). */
 export function rampSteps(from, to, seconds) {

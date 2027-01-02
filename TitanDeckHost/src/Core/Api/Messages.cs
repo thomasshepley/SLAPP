@@ -155,8 +155,11 @@ public sealed record CitpStatusDto(bool Enabled, bool Allowed, bool Running, int
     string? Connected, string? PeerShow, int Fixtures, IReadOnlyList<int> Selection, string? Problem, string? Announcing = null);
 
 /// <summary>`POST /api/v1/desk/keys`: keypad keys to type on the PC for Titan
-/// ("1", "@", "enter", "clear"...; see <c>DeskKeys</c>).</summary>
-public sealed record DeskKeysRequest(IReadOnlyList<string> Keys);
+/// ("1", "@", "enter", "clear"...; see <c>DeskKeys</c>). Selected (Host 0.21.1,
+/// optional): the fixtures a level on its own ("@ 5 0 enter") is for, so it
+/// can't land on what another device has just selected. A refusal says
+/// `nothingTyped` when the same line can safely be sent again.</summary>
+public sealed record DeskKeysRequest(IReadOnlyList<string> Keys, IReadOnlyList<int>? Selected = null);
 
 /// <summary>The answer to `POST /api/v1/desk/keys` (Host 0.19): how many keys,
 /// and `Confirmed` when the Host window reported it typed them all. Route
@@ -197,7 +200,7 @@ public sealed record TriggerTaughtRequest(string Key, bool Taught);
 public sealed record DeskTypeJob(long Id, IReadOnlyList<string> Keys);
 
 /// <summary>`POST /local/desk/jobs/done`: the Host window's report on a line.</summary>
-public sealed record DeskJobDoneRequest(long Id, bool Typed, string? Problem);
+public sealed record DeskJobDoneRequest(long Id, bool Typed, string? Problem, bool NothingTyped = false);
 
 /// <summary>`POST /local/citp`: the on/off switch.</summary>
 public sealed record CitpEnableRequest(bool Enabled);

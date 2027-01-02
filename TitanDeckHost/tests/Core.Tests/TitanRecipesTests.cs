@@ -106,10 +106,10 @@ public class TitanRecipesTests
     }
 
     [Fact]
-    public void ClearGoesOverCitpOnlyWithADeskSelection()
+    public void ClearGoesOverCitpWheneverLinked()
     {
-        Assert.Equal(TitanRecipes.ClearPlan.CitpClear, TitanRecipes.PlanClear(citpLinked: true, deskSelected: 3));
-        Assert.Equal(TitanRecipes.ClearPlan.AlreadyClear, TitanRecipes.PlanClear(citpLinked: true, deskSelected: 0));
-        Assert.Equal(TitanRecipes.ClearPlan.WebApiOnly, TitanRecipes.PlanClear(citpLinked: false, deskSelected: 0));
+        // Whatever the Host thinks is selected: its copy can be wrongly empty.
+        Assert.Equal(TitanRecipes.ClearPlan.CitpClear, TitanRecipes.PlanClear(citpLinked: true));
+        Assert.Equal(TitanRecipes.ClearPlan.WebApiOnly, TitanRecipes.PlanClear(citpLinked: false));
     }
 }

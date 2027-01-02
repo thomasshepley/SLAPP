@@ -54,7 +54,8 @@ A screen on a cart gets leaned on, so:
 - **Clearing every programmer needs CLEAR held** for just over half a second, with the line and the selection already
   clear. On the iPad it's a tap.
 - **HOLD FOR 0% always lets go.** If the page, the screen or your finger goes missing, the service puts the level back
-  itself. If it can't, a red bar says which fixtures and what level they were at.
+  itself. Each light goes back to its own level,
+  even if something else has been selected since. If it can't, a red bar says which fixtures.
 - **No link, no keys.** When Titan stops answering, the keys go red, within about 6 seconds even if a cable's pulled, and nothing you press is
   saved up to arrive later. Amber means Titan answers but TitanDeck Host doesn't: cues work, the keypad and levels don't.
 

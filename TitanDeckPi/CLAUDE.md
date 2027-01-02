@@ -10,7 +10,8 @@ TitanDeckPi/
 ├── src/deck.js          which page each deck shows, labels, paging (Deck/DeckSessionController.swift)
 ├── src/pages.js         built pages (DeckFlow, DeckCues, DeckGroups)     src/profile.js  profile JSON, default, grid
 ├── src/keys.js          lines and levels as desk keys (DeskKeys)         src/typing.js   one line at a time, never late
-├── src/level.js         the selection's level, and whether to believe it src/titan.js    WebAPI calls
+├── src/level.js         each fixture's level, and whether to believe it  src/titan.js    WebAPI calls
+├── src/echoes.js        our own selections coming back late over CITP
 ├── src/host.js          TitanDeck Host's API                             src/store.js    its files
 ├── public/              the page: draws, and decides if a touch was meant
 └── install.sh, titandeck-pi.service
@@ -22,7 +23,9 @@ TitanDeckPi/
   has to be undone is undone in `engine.js`, never in the page.
 - **Nothing goes to the desk late.** A press is refused when the link's down and dropped after 1.5 s in the queue
   (`typing.js`). No retries, no second route after a time-out: it may have been typed. The one exception is putting
-  HOLD FOR 0% back (`must`), which is retried for a minute, but never once the selection has changed.
+  HOLD FOR 0% back (`must`), which is retried for a minute, with the fixtures named if the selection has changed.
+- **Everything for the desk takes its turn in `typing.js`**, CLEAR and several-line jobs included, or it overtakes a line.
+- **Levels are per fixture.** Lights at different levels are nudged and put back one line per level, then reselected.
 - **Locking is enforced in the service**, as is holding CLEAR for the programmers.
 - **A press carries the tag of the key as it was drawn** (`Deck.tag`). If the key has changed since, nothing happens.
 - **Listens on 127.0.0.1 only**, checks Host and Origin, and the Host's token never goes to the page.

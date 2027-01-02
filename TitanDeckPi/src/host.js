@@ -54,8 +54,12 @@ export class Host {
 
   hello() { return this.call('hello', { timeout: 1000 }); }
   pair(code, deviceName) { return this.call('pair', { method: 'POST', body: { code, deviceName }, timeout: 5000 }); }
-  /** Types a line, whole. Resolves once the Host says it was typed; throws why not. */
-  typeOnDesk(keys) { return this.call('desk/keys', { method: 'POST', body: { keys }, timeout: typingPatience(keys.length) }); }
+  /** Types a line, whole. Resolves once the Host says it was typed; throws why
+   * not. `selected` is the fixtures a level on its own is for, so the Host can
+   * keep it off what another device has just selected (0.21.1). */
+  typeOnDesk(keys, selected = null) {
+    return this.call('desk/keys', { method: 'POST', body: selected ? { keys, selected } : { keys }, timeout: typingPatience(keys.length) });
+  }
   selection() { return this.call('citp/selection', { timeout: 1000 }); }
   clearSelection() { return this.call('actions/clear-selection', { method: 'POST', timeout: 4000 }); }
   cueFade(titanId, fadeOut, seconds) { return this.call('actions/cue-fade', { method: 'POST', body: { titanId, fadeOut, seconds }, timeout: 20000 }); }

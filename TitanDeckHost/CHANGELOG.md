@@ -11,6 +11,17 @@ until it's show-ready (1.0): MINOR for features, PATCH for fixes. Keep
 - Passes one TitanDeck's deck keys to another: send them from the iPad (TitanDeck 0.52) and the cart's touchscreen, a Raspberry Pi running TitanDeck's keys, picks them up. Only paired devices can send or fetch them, and only the last lot is kept.
 - The cart pairs like any other device: Pair a device, then type the 6 digits on its screen.
 
+## 0.21.1 - 2027-01-01 - CLEAR always reaches the desk, and two devices don't clash
+
+- **Fixed: CLEAR could say it worked and leave the desk's selection.** The Host sent nothing when its own copy of the selection was empty, and that copy can be wrong: a fixture with no user number, one missing from Titan's CITP list, or a link that has only just come back. Now it always tells Titan when CITP is linked.
+- CLEAR over CITP no longer waits for a cue fade that's still being set.
+- **Two devices sending levels at once.** A level now goes to the fixtures it was meant for: if another iPad or the Pi has just selected something else, the Host names the fixtures in front of the level. Both decks still share the desk's one selection, so whoever pressed last is what's selected.
+- If somebody has just picked something else on the desk itself, a level from TitanDeck is refused rather than landing on that.
+- Another device's keys can't end up in the middle of a long selection any more, and a level dropped for a newer one is only reported typed if the newer one was.
+- Lines wait in the Host rather than in its window, so one it has reported as not typed isn't typed afterwards.
+- Older TitanDecks and the Pi work as they are. All of this is for the Typing way in; the two in Test mode don't do it.
+- Tried against a stand-in for Titan, not yet on a real one.
+
 ## 0.21.0 - 2026-12-22 - Pressing Titan's keys without typing
 
 - Two new experimental ways to press Titan's own keys without typing on the PC: through Titan's WebAPI, or by sACN through its Triggers window. With these, Titan shouldn't need to be the window in front.

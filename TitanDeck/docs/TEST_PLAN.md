@@ -187,6 +187,16 @@ each key land.
 - [ ] Settings > Deck > Flash fades: add 1-99, 5 s.
 - [ ] 1 0 2 Enter, hold HOLD FOR 0%: the fixture snaps to 0 and comes back on
       release.
+- [ ] (0.51.1) 101 at 30%, 102 at 80%, both selected: hold HOLD FOR 0% and let
+      go. Each comes back to its own level, and both are still selected.
+- [ ] (0.51.1) Hold HOLD FOR 0%, change page while holding, let go: the lights
+      come back. The same with CLEAR, and with another fixture selected.
+- [ ] (0.51.1) 1 0 1 @ 8 0 Enter, then +10 at once: 90%.
+- [ ] (0.51.1) 101 at 30%, 102 at 80%, both selected, +10: 40% and 90%, and
+      both are still selected.
+- [ ] (0.51.1) Two devices: select 101 on one and 102 on the other straight
+      after, then a level on each at once. Each light gets its own.
+- [ ] (0.51.1) 1 0 1 @ 5 0 Enter, then CLEAR at once: 50%, nothing selected.
 - [ ] 4 5 Enter, hold: it fades down over 5 s, release fades it back over 5 s.
       Does it come back to where it was, or does release drop it to the
       playbacks' level? (Release is Titan's "release programmer", so a level

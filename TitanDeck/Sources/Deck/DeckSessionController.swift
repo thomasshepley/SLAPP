@@ -68,6 +68,10 @@ final class DeckSessionController: ObservableObject {
     /// Keys a finger is on right now, so a red failure flash goes back to
     /// the held look rather than the plain key.
     private var heldKeys: Set<Int> = []
+    /// The Hold for 0% key that's down and the fade it went down with. Letting
+    /// go is matched to this, not to whatever key is there by then: the page
+    /// may have changed underneath, and the lights stayed at 0% (0.51.1).
+    private var heldFlash: (index: Int, fade: Double?)?
     /// What's been typed on the deck's keypad, to spot "102 Enter".
     private var keypad = DeckFlow.KeypadBuffer() {
         didSet {
@@ -306,7 +310,8 @@ final class DeckSessionController: ObservableObject {
     /// A typed line didn't reach the desk (0.45): back to the selection
     /// there was before it, and off Quick Keys if that's nothing.
     func restoreSelection(_ fixtures: [Int]) {
-        keypad.select(fixtures)
+        // A line begun since then stays.
+        keypad.follow(fixtures)
         refreshSelection()
         if fixtures.isEmpty, case .selection(let home)? = flowOverlay { showPage(home) }
     }
@@ -461,6 +466,8 @@ final class DeckSessionController: ObservableObject {
             await MainActor.run {
                 guard let self, self.device === newDevice else { return }
                 self.device = nil
+                // Its key-up will never come.
+                self.releaseHeldFlash()
                 Log.deck("Device detached")
             }
         }
@@ -475,9 +482,25 @@ final class DeckSessionController: ObservableObject {
         handleKey(index, pressed: pressed)
     }
 
+    /// Lets go of a held Hold for 0%, at once: its key-up isn't coming (the
+    /// Stream Deck was unplugged, or the app is going to the background).
+    func releaseHeldFlash() {
+        guard let held = heldFlash else { return }
+        heldFlash = nil
+        heldKeys.remove(held.index)
+        onAction?(.dimmerFlash(down: false, seconds: nil), held.index)
+        if overlays[held.index] == .pressed { setOverlay(nil, at: held.index) }
+    }
+
     /// `index` is the logical key (as laid out in the profile).
     private func handleKey(_ index: Int, pressed: Bool) {
         if pressed { heldKeys.insert(index) } else { heldKeys.remove(index) }
+        if !pressed, let held = heldFlash, held.index == index {
+            heldFlash = nil
+            onAction?(.dimmerFlash(down: false, seconds: held.fade), index)
+            if overlays[index] == .pressed { setOverlay(nil, at: index) }
+            return
+        }
         guard splashFrame == nil, let key = key(at: index) else { return }
 
         // A latching key flips its look on every press, action or not.
@@ -500,9 +523,6 @@ final class DeckSessionController: ObservableObject {
                 case .groups(let keypad): showGroups(returnTo: keypad)
                 }
                 return
-            }
-            if action == .flashSelection {
-                onAction?(.dimmerFlash(down: false, seconds: flashFade), index)
             }
             // Key up: clear the pressed highlight unless a failure flash is showing.
             if overlays[index] == .pressed { setOverlay(nil, at: index) }
@@ -551,8 +571,11 @@ final class DeckSessionController: ObservableObject {
         case .deckChoice(let choice):
             choose(choice, at: index)
         case .flashSelection:
+            guard heldFlash == nil else { return }   // held on the Stream Deck and on screen: one hold
+            let fade = flashFade
+            heldFlash = (index, fade)
             setOverlay(.pressed, at: index)
-            onAction?(.dimmerFlash(down: true, seconds: flashFade), index)
+            onAction?(.dimmerFlash(down: true, seconds: fade), index)
         default:
             setOverlay(.pressed, at: index)
             onAction?(action, index)

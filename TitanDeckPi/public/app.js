@@ -72,7 +72,7 @@ const luminance = (hex) => [0.299, 0.587, 0.114].reduce((sum, part, i) => sum + 
 function draw() {
   const { link, locked } = state;
   document.body.dataset.link = link.state;
-  const shown = state.line || (state.selection ? `${state.selection}${state.level == null ? '' : `   ${state.level}%${state.live ? '' : ' (typed)'}`}` : 'Nothing selected');
+  const shown = state.line || (state.selection ? `${state.selection}${state.level == null ? '' : `   ${state.level}%${state.mixed ? ' and others' : state.live ? '' : ' (typed)'}`}` : 'Nothing selected');
   const problem = link.state === 'down' ? null : state.problem;
   $('now').classList.toggle('problem', Boolean(problem));
   $('main').textContent = problem ?? shown;

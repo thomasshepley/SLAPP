@@ -20,6 +20,11 @@ struct DeckProgrammer: Equatable {
         for fixture in fixtures { kelvins[fixture] = kelvin }
     }
 
+    /// Set to something the deck can't tell.
+    mutating func forgetLevel(for fixtures: [Int]) {
+        for fixture in fixtures { levels[fixture] = nil }
+    }
+
     /// The level every one of these fixtures has, or nil if any differs or isn't known.
     func level(for fixtures: [Int]) -> Double? {
         Self.common(fixtures.map { levels[$0] })
