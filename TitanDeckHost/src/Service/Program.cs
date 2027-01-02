@@ -61,6 +61,7 @@ builder.Services.AddSingleton<SlateService>();
 builder.Services.AddHostedService(services => services.GetRequiredService<SlateService>());
 builder.Services.AddSingleton<CitpService>();
 builder.Services.AddSingleton<TitanActions>();
+builder.Services.AddSingleton<SlateCueService>();
 builder.Services.AddSingleton<PrismMediaFinder>();
 builder.Services.AddSingleton<SacnKeySender>();
 builder.Services.AddHostedService(services => services.GetRequiredService<SacnKeySender>());
@@ -322,6 +323,14 @@ network.MapPost("/slate/letter", (SlateService slate) => slate.Letter());
 network.MapPost("/slate/set", (SlateSetRequest request, SlateService slate) => slate.Set(request));
 network.MapPost("/slate/note", (SlateNoteRequest request, SlateService slate) => slate.Note(request));
 network.MapGet("/slate/match/{day}/{id:long}", (string day, long id, SlateService slate) => slate.Match(day, id));
+
+// Slates as Titan cues (Host 0.23): on their own paths, so the calls above
+// stay as they were for everything that already uses them.
+network.MapGet("/slate/cues", (SlateCueService cues) => cues.List());
+network.MapPost("/slate/cues/save", (SlateCueSaveRequest request, SlateCueService cues) => cues.Save(request));
+network.MapPost("/slate/cues/recall", (SlateCueRequest request, SlateCueService cues) => cues.Recall(request.Id));
+network.MapPost("/slate/cues/release", (SlateCueRequest request, SlateCueService cues) => cues.Release(request.Id));
+network.MapPost("/slate/cues/forget", (SlateCueRequest request, SlateCueService cues) => cues.Forget(request.Id));
 
 network.MapGet("/dmx/{universe:int}", (int universe, int? start, int? count, DmxUniverses store, SacnListener listener) =>
     DmxLevels(universe, start ?? 1, count ?? 512, store, listener));

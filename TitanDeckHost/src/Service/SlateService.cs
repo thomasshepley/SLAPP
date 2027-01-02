@@ -93,6 +93,36 @@ public sealed class SlateService(HostPaths paths, DmxUniverses store, SacnListen
         }
     }
 
+    /// <summary>A line of a day's book (today's, and its newest, when not said), for saving it as a Titan cue.</summary>
+    public (string Day, SlateEntry Entry)? Entry(string? day, long? id)
+    {
+        lock (gate)
+        {
+            var book = day is null || day == Today().Day ? Today() : Load(day);
+            var entry = id is { } wanted ? book?.Entries.FirstOrDefault(e => e.Id == wanted) : book?.Entries.LastOrDefault();
+            return entry is null ? null : (book!.Day, entry);
+        }
+    }
+
+    public bool SomethingMoving()
+    {
+        lock (gate) return watcher.Moving.Count > 0;
+    }
+
+    /// <summary>Null while the stage still looks like that line (moving channels aside), else why it doesn't.</summary>
+    public string? WhyNotOnStage(SlateEntry entry)
+    {
+        lock (gate)
+        {
+            var now = Look(out _);
+            if (now.Count == 0) return "No sACN from Titan, so there's no checking that the stage still looks like this. Nothing was recorded.";
+            if (now.Values.All(levels => levels.All(l => l == 0))) return "Everything's at zero, so there's no look to record.";
+            var different = LookDiff.Compare(SlateBook.Decode(entry.Levels), now, Patch(), watcher.Moving.ToHashSet()).Count;
+            return different == 0 ? null
+                : $"The lights have changed since slate {entry.Slate} take {entry.Take} was logged ({different} different), and Titan can only record what's on stage now. Log a new take, then save that.";
+        }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stopping)
     {
         while (!stopping.IsCancellationRequested)

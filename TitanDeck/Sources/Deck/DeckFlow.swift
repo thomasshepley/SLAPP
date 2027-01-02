@@ -26,6 +26,8 @@ enum DeckFlow {
         case fadePicker(slot: Int, fadeOut: Bool, returnTo: Int)
         /// The Slate Book: slate, take, day/night, FX.
         case slate(returnTo: Int)
+        /// The slates saved as Titan cues, to recall one (Test mode).
+        case slateCues(returnTo: Int)
         /// Rig check: Highlight, Fix -1, Fix +1.
         case rig(returnTo: Int)
         /// The group masters on Titan's playback page 60, with their levels.
@@ -55,7 +57,7 @@ enum DeckFlow {
         var returnTo: Int {
             switch self {
             case .menu: return 0
-            case .selection(let page), .colour(let page), .connectCue(let page), .slate(let page),
+            case .selection(let page), .colour(let page), .connectCue(let page), .slate(let page), .slateCues(let page),
                  .rig(let page), .masters(let page), .masterLevel(_, let page): return page
             case .fx(let page), .fxVersions(_, let page), .fxLayerPick(_, let page), .fxLayer(_, let page),
                  .fxLevel(_, _, let page), .fxFixtures(_, let page), .fxFaderLevel(_, let page): return page
@@ -608,9 +610,10 @@ enum DeckFlow {
     /// The Slate page: what's showing (slate, take, day or night, FX) and the
     /// buttons that move it on, each logging the look on stage in the Host's
     /// Slate Book. Return to Keypad where Menu is.
-    static func slatePage(profile: DeckProfile, returnTo: Int) -> DeckPage {
+    /// - Parameter cues: SAVE CUE and RECALL are offered (Test mode).
+    static func slatePage(profile: DeckProfile, returnTo: Int, cues: Bool = false) -> DeckPage {
         let threeWide = isThreeWide(profile)
-        let templates: [KeyDefinition] = [
+        var templates: [KeyDefinition] = [
             KeyDefinition(index: 0, label: "SL", colorHex: "#1F2A44", action: .deckChoice(.slateShow(0))),
             KeyDefinition(index: 1, label: "TK", colorHex: "#1F2A44", action: .deckChoice(.slateShow(1))),
             KeyDefinition(index: 2, label: "DAY", colorHex: "#8A5A00", sfSymbol: "sun.max.fill", action: .deckChoice(.slateNight)),
@@ -619,6 +622,12 @@ enum DeckFlow {
             KeyDefinition(index: 5, label: "FX", colorHex: "#3A3A3A", sfSymbol: "sparkles", action: .deckChoice(.slateFx)),
             KeyDefinition(index: 6, label: "LETTER", colorHex: "#0E7C86", action: .deckChoice(.slateLetter)),
         ]
+        if cues {
+            templates += [
+                KeyDefinition(index: 7, label: "SAVE\nCUE", colorHex: "#6A3FA0", sfSymbol: "square.and.arrow.down", action: .deckChoice(.slateSaveCue)),
+                KeyDefinition(index: 8, label: "RECALL", colorHex: "#6A3FA0", sfSymbol: "clock.arrow.circlepath", action: .deckChoice(.openSlateCues)),
+            ]
+        }
         let room = threeWide ? templates.count : max(profile.keyCount - 1, 0)
         let keys = withReturnKey(Array(templates.prefix(room)), keyCount: profile.keyCount, threeWide: threeWide)
         return DeckPage(name: "Slates", keys: keys.sorted { $0.index < $1.index })

@@ -15,6 +15,9 @@ struct SlateBookView: View {
     @State private var matching: HostSlateEntry?
     @State private var noting: HostSlateEntry?
     @State private var noteText = ""
+    @State private var recalling: HostSlateCue?
+    /// Slates as Titan cues are Test mode only until they've been tried on a desk.
+    @AppStorage(SettingsKeys.showMode) private var showMode = false
 
     var body: some View {
         NavigationStack {
@@ -27,6 +30,7 @@ struct SlateBookView: View {
                             .foregroundStyle(.orange)
                     }
                 }
+                if let cues = store.cues, !showMode || cues.cues.contains(where: \.isLive) { cuesSection(cues) }
                 if let book = store.book {
                     if book.entries.isEmpty {
                         Section {
@@ -43,7 +47,7 @@ struct SlateBookView: View {
                                 TakeRow(take: take, match: { matching = $0 }, note: { entry in
                                     noteText = entry.note ?? ""
                                     noting = entry
-                                })
+                                }, save: canSave ? { entry in Task { await store.perform(.save(entry)) } } : nil)
                             }
                         } header: {
                             SlateHeader(slate: slate)
@@ -58,6 +62,14 @@ struct SlateBookView: View {
             .task { await store.keepRefreshing() }
             .sheet(item: $matching) { entry in
                 MatchView(store: store, entry: entry)
+            }
+            .confirmationDialog(recalling.map { "Recall slate \($0.slate), take \($0.take)?" } ?? "",
+                                isPresented: Binding(get: { recalling != nil }, set: { if !$0 { recalling = nil } }),
+                                titleVisibility: .visible, presenting: recalling) { cue in
+                Button("Recall Now") { Task { await store.perform(.recall(cue.id)) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("This changes the lights on stage straight away, in the cue's own fade time. Another saved slate that's playing is released; your own playbacks are left as they are.")
             }
             .alert("New slate", isPresented: $askingSlate) {
                 TextField("Slate, e.g. 140", text: $typedSlate)
@@ -86,6 +98,56 @@ struct SlateBookView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             }
+        }
+    }
+
+    // MARK: - Slates as Titan cues
+
+    private var canSave: Bool { !showMode && store.cues?.allowed == true && store.isViewingToday && !store.cueBusy }
+
+    private func cuesSection(_ cues: HostSlateCues) -> some View {
+        Section {
+            if !showMode {
+                Button {
+                    Task { await store.perform(.save(nil)) }
+                } label: {
+                    Label("Save This Look as a Titan Cue", systemImage: "square.and.arrow.down")
+                }
+                .disabled(!canSave || store.book?.entries.isEmpty != false)
+            }
+            ForEach(cues.cues) { cue in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Slate \(cue.slate), take \(cue.take)").font(.body.weight(.semibold))
+                        Text("\(SlateText.cueState(cue)) · \(cue.place)")
+                            .font(.caption)
+                            .foregroundStyle(cue.isLive ? Color.green : .secondary)
+                    }
+                    Spacer()
+                    if cue.isLive {
+                        Button("Release") { Task { await store.perform(.release(cue.id)) } }
+                    } else if !showMode {
+                        Button("Recall...") { recalling = cue }
+                            .disabled(!cue.isThere || !cues.allowed)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(store.cueBusy)
+                .swipeActions(edge: .trailing) {
+                    Button("Off the List", systemImage: "minus.circle") { Task { await store.perform(.forget(cue.id)) } }.tint(.gray)
+                }
+            }
+            if let message = store.cueMessage {
+                Label(message, systemImage: store.cueFailed ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(store.cueFailed ? Color.orange : .secondary)
+            }
+        } header: {
+            Text("Titan cues (Test mode)")
+        } footer: {
+            Text(cues.problem ?? (cues.allowed
+                ? "Saves what's on stage to a free button in Titan's Playbacks window. It never replaces a cue. Delete them on the desk; Off the List only takes them off here."
+                : "TitanDeck Host is in Show mode, so nothing can be saved or recalled. A slate that's playing can still be released."))
         }
     }
 
@@ -218,6 +280,8 @@ private struct TakeRow: View {
     let take: SlateText.Take
     let match: (HostSlateEntry) -> Void
     let note: (HostSlateEntry) -> Void
+    /// Nil when it can't be saved as a Titan cue (a past day, Show mode, an older Host).
+    var save: ((HostSlateEntry) -> Void)?
     @State private var open = false
 
     var body: some View {
@@ -257,6 +321,7 @@ private struct TakeRow: View {
     private func actions(for entry: HostSlateEntry) -> some View {
         Button("Match Against Now", systemImage: "scope") { match(entry) }
         Button(entry.note == nil ? "Add Note" : "Edit Note", systemImage: "note.text") { note(entry) }
+        if let save { Button("Save as Titan Cue", systemImage: "square.and.arrow.down") { save(entry) } }
     }
 }
 

@@ -7,6 +7,16 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.55.0 - 2027-01-02 - Recall a slate as a Titan cue
+
+- **Save a slate as a cue on Titan, and bring it back later (Test mode, needs Host 0.23).** On the deck's Slate page, SAVE CUE records the look you've just logged and RECALL lists the saved slates. The Slates tab does the same, with each cue's state and where it is on Titan.
+- **It never records over your cues.** Each slate goes on a new button in Titan's Playbacks window, after the last one used on any page, and is named like "SL 112A TK3 14:32". Faders aren't touched.
+- **One press never changes the stage.** On the deck a saved slate takes two presses: the first says RECALL or RELEASE, the second does it, and it lets go after 4 seconds. A double tap counts as one. The Slates tab asks first.
+- Recalling a slate releases any other saved slate that's playing. Your own playbacks stay as they are, so TitanDeck then compares the stage with the slate and says what's still different.
+- A cue that's been deleted, renamed or recorded over on Titan can't be recalled. Delete saved slates on the desk: Off the List only takes them off here.
+- It records what's on stage now, so save a look before you change it. An effect is saved as one moment of it, and lights at 0% aren't in the cue.
+- Tried against a stand-in for Titan, not yet on a real one: check it away from a show first, with a copy of the show.
+
 ## 0.51.1 - 2027-01-01 - Hold for 0%, CLEAR and quick keys when keys overlap
 
 - **Hold for 0% brings the right lights back.** It now keeps which lights went down and what each was at, so they come back even if you change page, press CLEAR or select something else while holding. Lights at different levels each go back to their own.

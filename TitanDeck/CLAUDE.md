@@ -559,8 +559,12 @@ support posts):
   (moving channels ignored). The deck's Slate page is a built-in overlay
   (`DeckFlow.slatePage`, `.slate(returnTo:)`), reached from the main menu's
   SLATES key (`DeckChoice.openSlates`); its keys are `DeckChoice.slate*`, so
-  they never appear in the key editor. Phase 2 (planned): record each slate
-  as a Titan cue on playback page 1 for one-tap recall.
+  they never appear in the key editor.
+- **Slates as Titan cues** (0.55, Host 0.23, Test mode, not yet on a real desk): `SlateStore.perform(CueAction)`
+  (one at a time), `GET /slate/cues`, `POST /slate/cues/save|recall|release|forget`. Deck: SAVE CUE and RECALL on
+  the Slate page (`slatePage(cues:)`, shown with `fxEnabled`, which is "Test mode"), `Overlay.slateCues`,
+  pure `DeckSlateCues`: two presses, 0.4-4 s apart, and the second does what the first said. Keep it that way.
+  After a recall the store compares the stage with the line (`slate/match`) and says what's different.
 - **Desk selection over CITP** (Titan 19, where the 4430 WebAPI is a separate
   service and the UI WebAPI doesn't exist): TitanDeck Host 0.9 joins Titan as
   a CITP visualiser and serves `GET /api/v1/citp/selection`

@@ -394,6 +394,48 @@ struct HostSlateNoteRequest: Codable {
     var note: String?
 }
 
+// MARK: - Slates as Titan cues (Host 0.23+, Test mode)
+
+/// A line of the Slate Book saved as a cue on Titan, found again by Titan's
+/// id and its legend together. State: "ready", "live", "missing", "changed"
+/// (recorded over or renamed) or "unknown" (Titan isn't answering).
+struct HostSlateCue: Codable, Equatable, Identifiable {
+    var id: String
+    var day: String
+    var entryId: Int
+    var slate: String
+    var take: Int
+    var night: Bool
+    var fx: Bool
+    var saved: Date
+    var legend: String
+    var place: String
+    var state: String
+
+    var isLive: Bool { state == "live" }
+    /// Titan still has the very cue that was saved, so it can be recalled.
+    var isThere: Bool { state == "live" || state == "ready" }
+}
+
+/// `GET /api/v1/slate/cues`: newest first.
+struct HostSlateCues: Codable, Equatable {
+    var cues: [HostSlateCue]
+    /// False in the Host's Show mode: no saving or recalling.
+    var allowed: Bool
+    var problem: String?
+}
+
+struct HostSlateCueSaveRequest: Codable { var day: String?; var id: Int? }
+struct HostSlateCueRequest: Codable { var id: String }
+
+/// What the Host did about a slate cue, in a line, and every step.
+struct HostSlateCueAction: Codable, Equatable {
+    var ok: Bool
+    var message: String
+    var steps: [String]
+    var cue: HostSlateCue?
+}
+
 struct HostErrorBody: Codable {
     var error: String?
     var message: String?
