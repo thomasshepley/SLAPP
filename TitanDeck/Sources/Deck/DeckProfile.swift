@@ -80,16 +80,16 @@ extension DeckProfile {
     ///
     ///     Keypad              Quick Keys*         Colour              Playbacks
     ///     1     2     3       +1%  +5%  +10%      2700K 3200K 4000K   GO 1  GO 2  GO 3
-    ///     4     5     6       -1%  -5%  -10%      4500K 5600K 6000K   IN 1  IN 2  IN 3
-    ///     7     8     9       .    0%   .         6500K 7500K 10000K  OUT 1 OUT 2 OUT 3
-    ///     Exit  0     Enter   .    CCT  .         .     .     .       .     CONNECT .
-    ///     Clear Menu  @       Clear .    Return   Clear Menu  .       .     Menu  .
+    ///     4     5     6       -1%  -5%  -10%      4500K 5600K 6000K   REL 1 REL 2 REL 3
+    ///     7     8     9       .    0%   .         6500K 7500K 10000K  GO 4  GO 5  GO 6
+    ///     Exit  0     Enter   .    CCT  .         .     .     .       REL 4 REL 5 REL 6
+    ///     Clear Menu  @       Clear .    Return   Clear Menu  .       CONN. Menu  FADE
     ///
     /// * As shown (`DeckFlow.selectionPage`): the hold-for-0% flash, CCT and
     /// Return to Keypad are added on the deck; the saved page has Clear Menu.
     ///
     /// The Playbacks GOs fire whichever Titan cues Connect Cue puts on them;
-    /// IN / OUT show and set those cues' fade times.
+    /// REL releases it, and FADE picks the fade both go out with.
     ///
     /// Layouts: twelve keys recalling Titan workspaces 1-12, named from Titan.
     ///
@@ -97,7 +97,10 @@ extension DeckProfile {
     /// back to the keypad); held for a second it opens the main menu of
     /// layouts. On any other deck size the same keys are placed in order with
     /// Menu on the last key.
-    static func makeDefault(keyCount: Int = 15, orientation: DeckOrientation = .portraitClockwise) -> DeckProfile {
+    /// - Parameter fadeKeys: the Playbacks page as it was before 0.54, with
+    ///   three GOs and their fade keys.
+    static func makeDefault(keyCount: Int = 15, orientation: DeckOrientation = .portraitClockwise,
+                            fadeKeys: Bool = false) -> DeckProfile {
         let count = max(keyCount, 2)
         let exact = count == 15 && DeckGeometry(keyCount: count, orientation: orientation).logicalColumns == 3
 
@@ -171,24 +174,60 @@ extension DeckProfile {
             [view(10), view(11), view(12)],
             [nil, menu, nil],
         ])
-        let playbacks = page("Playbacks", [
-            (0...2).map { key("", goColor, .cueGo(slot: $0)) },
+        let connect = key("CONNECT\nCUE", "#8A5A00", .connectCue, symbol: "link")
+        func go(_ slots: ClosedRange<Int>) -> [KeyDefinition] { slots.map { key("", goColor, .cueGo(slot: $0)) } }
+        func release(_ slots: ClosedRange<Int>) -> [KeyDefinition] { slots.map { key("", releaseColor, .cueRelease(slot: $0)) } }
+        let playbacks = page(playbacksName, fadeKeys ? [
+            go(0...2),
             (0...2).map { key("", "#1E3A5A", .cueFade(slot: $0, fadeOut: false)) },
             (0...2).map { key("", "#5A2A1E", .cueFade(slot: $0, fadeOut: true)) },
-            [nil, key("CONNECT\nCUE", "#8A5A00", .connectCue, symbol: "link"), nil],
+            [nil, connect, nil],
             [nil, menu, nil],
+        ] : [
+            go(0...2),
+            release(0...2),
+            go(3...5),
+            release(3...5),
+            [connect, menu, key("", "#1E3A5A", .cueFadeTime)],
         ])
 
         return DeckProfile(name: "Default", keyCount: count, pages: [keypad, intensity, colour, playbacks, layouts],
                            isBuiltInDefault: true, orientation: orientation)
     }
 
+    static let playbacksName = "Playbacks"
+
+    /// An edited profile whose Playbacks page is still the one shipped before
+    /// 0.54 (three GOs and their fade keys) gets the six-cue page in its place.
+    /// Any change to that page, and it's left alone.
+    func withSixCuePlaybacks() -> DeckProfile {
+        func shipped(_ fadeKeys: Bool) -> DeckPage? {
+            Self.makeDefault(keyCount: keyCount, orientation: orientation, fadeKeys: fadeKeys)
+                .pages.first { $0.name == Self.playbacksName }
+        }
+        func content(_ page: DeckPage) -> Set<KeyDefinition> {
+            Set(page.keys.map { key in
+                var key = key
+                key.id = Self.noID
+                return key
+            })
+        }
+        guard let old = shipped(true), let new = shipped(false),
+              let index = pages.firstIndex(where: { $0.name == Self.playbacksName && content($0) == content(old) })
+        else { return self }
+        var updated = self
+        updated.pages[index].keys = new.keys
+        return updated
+    }
+
+    private static let noID = UUID()
+
     /// The profile to start with: a saved one that's been edited stays as it
-    /// is; an untouched built-in default is rebuilt from the current default
+    /// is (bar an untouched old Playbacks page); an untouched built-in default is rebuilt from the current default
     /// (same deck size and mounting), so improvements to it reach the deck.
     static func starting(from saved: DeckProfile?) -> DeckProfile {
         guard let saved else { return makeDefault() }
-        guard saved.isBuiltInDefault else { return saved }
+        guard saved.isBuiltInDefault else { return saved.withSixCuePlaybacks() }
         var fresh = makeDefault(keyCount: saved.keyCount, orientation: saved.orientation)
         fresh.id = saved.id
         fresh.cueSlots = saved.cueSlots

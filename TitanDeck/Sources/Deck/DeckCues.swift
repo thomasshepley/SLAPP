@@ -104,8 +104,14 @@ enum DeckCues {
         "\(TitanEndpoints.format(number: seconds))s"
     }
 
+    /// UserDefaults key for the fade GO and REL go out with (absent: Titan's own).
+    static let goFadeKey = "deck.goFade"
+    /// The FADE key while GO and REL have a fade of their own.
+    static let fadeOnColour = "#C77700"
+
     /// How a cue key reads, given what's on the slots.
-    static func displayed(_ key: KeyDefinition, slots: [CueSlot]) -> KeyDefinition {
+    /// - Parameter fade: the fade GO and REL go out with, nil for Titan's own.
+    static func displayed(_ key: KeyDefinition, slots: [CueSlot], fade: Double? = nil) -> KeyDefinition {
         var key = key
         let blank = key.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         switch key.action {
@@ -113,6 +119,13 @@ enum DeckCues {
             if blank {
                 key.label = cue(slot, in: slots).map { "GO\n\($0.title)" } ?? "GO \(slot + 1)\n-"
             }
+        case .cueRelease(let slot)?:
+            if blank {
+                key.label = cue(slot, in: slots).map { "REL\n\($0.title)" } ?? "REL \(slot + 1)\n-"
+            }
+        case .cueFadeTime?:
+            if blank { key.label = "FADE\n\(fade.map(secondsText) ?? "NORMAL")" }
+            if fade != nil { key.colorHex = fadeOnColour }
         case .cueFade(let slot, let fadeOut)?:
             let cue = cue(slot, in: slots)
             let time = fadeOut ? cue?.fadeOut : cue?.fadeIn
@@ -131,8 +144,8 @@ enum DeckCues {
 
     // MARK: Picker pages
 
-    /// Connect Cue: each GO turns red to pick a cue for it, the key under an
-    /// assigned GO offers Unassign, and Connect Cue itself becomes Done.
+    /// Connect Cue: each GO turns red to pick a cue for it, the REL under an
+    /// assigned GO (or its fade in, on an older page) offers Unassign, and Connect Cue itself becomes Done.
     static func connectPage(from page: DeckPage, slots: [CueSlot]) -> DeckPage {
         var keys: [KeyDefinition] = []
         for key in page.keys {
@@ -142,7 +155,7 @@ enum DeckCues {
                 keys.append(KeyDefinition(index: key.index,
                                           label: current.map { "PICK\n\($0.title)" } ?? "PICK\nGO \(slot + 1)",
                                           colorHex: assignColour, action: .deckChoice(.assignSlot(slot))))
-            case .cueFade(let slot, false)?:
+            case .cueRelease(let slot)?, .cueFade(let slot, false)?:
                 guard cue(slot, in: slots) != nil else { continue }
                 keys.append(KeyDefinition(index: key.index, label: "UNASSIGN\n\(slot + 1)", colorHex: backColour,
                                           action: .deckChoice(.unassignSlot(slot))))
@@ -205,6 +218,25 @@ enum DeckCues {
         }
         keys.append(backKey(back))
         return DeckPage(name: fadeOut ? "Fade out" : "Fade in", keys: keys)
+    }
+
+    /// The fade for GO and REL: Normal (Titan's own times), or one of the times.
+    static func goFadePage(current: Double?, keyCount: Int) -> DeckPage {
+        let back = max(keyCount - 1, 0)
+        let normal = KeyDefinition(index: 0, label: "NORMAL", colorHex: current == nil ? DeckProfile.goColor : backColour,
+                                   action: .deckChoice(.normalFade))
+        let times = fadeTimes.map { seconds in
+            KeyDefinition(index: 0, label: secondsText(seconds),
+                          colorHex: seconds == current ? DeckProfile.goColor : "#1E3A5A",
+                          action: .deckChoice(.fadeTime(seconds)))
+        }
+        var keys = ([normal] + times).prefix(back).enumerated().map { slot, template in
+            var key = template
+            key.index = slot
+            return key
+        }
+        keys.append(backKey(back))
+        return DeckPage(name: "GO / REL fade", keys: keys)
     }
 
     private static func backKey(_ index: Int) -> KeyDefinition {

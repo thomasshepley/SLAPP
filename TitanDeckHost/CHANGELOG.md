@@ -6,6 +6,12 @@ until it's show-ready (1.0): MINOR for features, PATCH for fixes. Keep
 (ChangelogTests checks). Each version is published as a GitHub release
 `host-v<version>` with the installer attached.
 
+## 0.21.2 - 2027-01-02 - Fades on GO, and one last way to save a cue's fade
+
+- The desk link passes on TitanDeck 0.54's GO with a fade of its own (Titan's CueLists/PlayWithTime).
+- **One last way to save a fade into a cue,** tried first: step for step the macro Titan users set cue times with. Only on a single cue, because on a cue list it could change another cue. It's checked on the cue itself like the others, and the Titan log has every step.
+- Not yet tried on a real Titan.
+
 ## 0.21.1 - 2027-01-01 - CLEAR always reaches the desk, and two devices don't clash
 
 - **Fixed: CLEAR could say it worked and leave the desk's selection.** The Host sent nothing when its own copy of the selection was empty, and that copy can be wrong: a fixture with no user number, one missing from Titan's CITP list, or a link that has only just come back. Now it always tells Titan when CITP is linked.

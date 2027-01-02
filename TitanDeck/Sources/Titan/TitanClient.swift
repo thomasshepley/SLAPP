@@ -105,8 +105,26 @@ actor TitanClient {
         case .setCueFade(let id, let fadeOut, let seconds): return await runCueFade(titanId: id, fadeOut: fadeOut, seconds: seconds)
         case .dimmerFlash(let down, let seconds): return await runFlash(down: down, seconds: seconds)
         case .setGroupMaster(let id, let level): return await runGroupMaster(titanId: id, level: level)
-        default: break
+        case .fireHandleFading, .releaseHandleFading: return await runFading(action)
+        default: return await send(action)
         }
+    }
+
+    /// A GO or release over a fade of its own. If Titan answers that it won't
+    /// have it, it's sent again without the fade: a cue that goes at the wrong
+    /// speed beats one that doesn't go. No answer isn't a no, so that isn't
+    /// sent twice.
+    private func runFading(_ action: TitanAction) async -> TitanResult {
+        let start = Date()
+        let faded = await send(action)
+        guard !faded.ok, faded.statusCode != nil, let plain = action.withoutFade else { return faded }
+        let result = await send(plain)
+        return finish(action, start, ok: result.ok, status: result.statusCode, error: result.error,
+                      detail: result.ok ? "sent without the fade, Titan wouldn't take it (\(faded.error ?? "no reason given"))" : nil)
+    }
+
+    /// An action that's one request.
+    private func send(_ action: TitanAction) async -> TitanResult {
         let start = Date()
         guard let url = TitanEndpoints.url(for: action, host: host, port: port) else {
             let reason = action.isRemote ? "No Titan host set" : "Local action"

@@ -56,6 +56,11 @@ final class DeckSessionController: ObservableObject {
     @Published private(set) var availableCues: [CueChoice] = []
     /// titanIds of live playbacks, to light connected GO keys.
     @Published private(set) var activeTitanIds: Set<Int> = []
+    /// The fade every GO and REL for a connected cue goes out with, in seconds,
+    /// or nil to leave it to Titan. Kept for next time; the FADE key shows it.
+    @Published private(set) var goFade = UserDefaults.standard.object(forKey: DeckCues.goFadeKey) as? Double {
+        didSet { UserDefaults.standard.set(goFade, forKey: DeckCues.goFadeKey) }
+    }
     /// Fixture ranges whose flash fades rather than snaps (Settings > Deck).
     var flashFadeRules: [FlashFadeRule] = []
     /// Latching keys that are switched on (their pressed look shows until pressed again).
@@ -200,6 +205,8 @@ final class DeckSessionController: ObservableObject {
             let cue = profile.cue(onSlot: slot)
             return DeckCues.fadePage(current: fadeOut ? cue?.fadeOut : cue?.fadeIn, fadeOut: fadeOut,
                                      keyCount: profile.keyCount)
+        case .goFade?:
+            return DeckCues.goFadePage(current: goFade, keyCount: profile.keyCount)
         case .slate(let returnTo)?:
             return DeckFlow.slatePage(profile: profile, returnTo: returnTo)
         case .rig(let returnTo)?:
@@ -256,7 +263,7 @@ final class DeckSessionController: ObservableObject {
                                            pageName: currentPage?.name, hasSelection: !selectedFixtures.isEmpty,
                                            selectionText: DeckFlow.compactSelection(selectedFixtures))
         return DeckFlow.displayed(key(at: index), onPage: menuLabel, workspaceNames: workspaceNames)
-            .map { DeckCues.displayed($0, slots: profile.cueSlots) }
+            .map { DeckCues.displayed($0, slots: profile.cueSlots, fade: goFade) }
             .map { key in
                 // The selection strip shows the selected fixture numbers.
                 guard case .deckChoice(.selectionStrip(let slot))? = key.action else { return key }
@@ -560,6 +567,18 @@ final class DeckSessionController: ObservableObject {
             } else {
                 report(success: false, forKey: index)
             }
+        case .cueRelease(let slot):
+            // Released whether or not the deck thinks it's live: Titan is only asked once a second.
+            if let cue = profile.cue(onSlot: slot) {
+                activeTitanIds.remove(cue.titanId)
+                redraw()
+                setOverlay(.pressed, at: index)
+                onAction?(releaseAction(titanId: cue.titanId), index)
+            } else {
+                report(success: false, forKey: index)
+            }
+        case .cueFadeTime:
+            show(.goFade(returnTo: currentPageIndex))
         case .cueFade(let slot, let fadeOut):
             if profile.cue(onSlot: slot) != nil {
                 show(.fadePicker(slot: slot, fadeOut: fadeOut, returnTo: currentPageIndex))
@@ -673,6 +692,12 @@ final class DeckSessionController: ObservableObject {
                 onAction?(.setCueFade(titanId: cue.titanId, fadeOut: fadeOut, seconds: seconds), index)
                 changeProfile { $0.recordFade(seconds, fadeOut: fadeOut, onSlot: slot) }
             }
+            showPage(home)
+        case (.normalFade, .goFade):
+            goFade = nil
+            showPage(home)
+        case (.fadeTime(let seconds), .goFade):
+            goFade = seconds
             showPage(home)
         case (.back, .titanCues(let slot, _, let fromConnect, _)):
             show(.titanPages(slot: slot, first: 0, fromConnect: fromConnect, returnTo: home))
@@ -789,11 +814,15 @@ final class DeckSessionController: ObservableObject {
         if activeTitanIds.contains(titanId) {
             activeTitanIds.remove(titanId)
             redraw()
-            return .releaseHandle(titanId: titanId)
+            return releaseAction(titanId: titanId)
         }
         activeTitanIds.insert(titanId)
         redraw()
-        return .fireHandle(titanId: titanId)
+        return goFade.map { .fireHandleFading(titanId: titanId, seconds: $0) } ?? .fireHandle(titanId: titanId)
+    }
+
+    private func releaseAction(titanId: Int) -> TitanAction {
+        goFade.map { .releaseHandleFading(titanId: titanId, seconds: $0) } ?? .releaseHandle(titanId: titanId)
     }
 
     /// Nothing Selected: the set in use's groups, or the sets to pick one.

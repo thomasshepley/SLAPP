@@ -105,6 +105,8 @@ public class DeskLinkTests
     [InlineData("/titan/script/2/Programmer/Editor/ClearAll", true)]
     [InlineData("/titan/script/2/Programmer/Editor/ClearAllX", false)]
     [InlineData("/titan/script/2/Playbacks/FirePlaybackAtLevel", true)]
+    [InlineData("/titan/script/2/CueLists/PlayWithTime", true)]
+    [InlineData("/titan/script/2/CueLists/CutNextCueToLive", false)]
     [InlineData("/titan/handles/Fixtures", true)]
     [InlineData("/titan/get/System/SoftwareVersion", true)]
     [InlineData("/titan/script/2/Patch/Repatch/SetDmxAddressesFromSelectedFixture", false)]

@@ -28,6 +28,8 @@ struct ActionDraft: Equatable {
         case colourPresets
         case workspace
         case cueGo
+        case cueRelease
+        case cueFadeTime
         case cueFade
         case connectCue
         case flashSelection
@@ -62,7 +64,9 @@ struct ActionDraft: Equatable {
             case .colourPresets: return "Show colour temperature presets"
             case .workspace: return "Titan layout (workspace)"
             case .cueGo: return "GO for a connected cue"
-            case .cueFade: return "Fade time for a connected cue"
+            case .cueRelease: return "Release for a connected cue"
+            case .cueFadeTime: return "Fade for GO and release"
+            case .cueFade: return "Save a fade into a connected cue (test)"
             case .connectCue: return "Connect Cue"
             case .flashSelection: return "Flash selection to 0% (hold)"
             case .highlight: return "Highlight on/off"
@@ -111,13 +115,15 @@ struct ActionDraft: Equatable {
         case .recallWorkspace(let n): kind = .workspace; playback = n
         case .cueGo(let s): kind = .cueGo; slot = s + 1
         case .cueFade(let s, let out): kind = .cueFade; slot = s + 1; fadeOut = out
+        case .cueRelease(let s): kind = .cueRelease; slot = s + 1
+        case .cueFadeTime: kind = .cueFadeTime
         case .connectCue: kind = .connectCue
         case .flashSelection: kind = .flashSelection
         case .toggleHighlight: kind = .highlight
         case .nextFixture: kind = .nextFixture
         case .previousFixture: kind = .previousFixture
         case .allFixtures: kind = .allFixtures
-        case .deckChoice, .fireHandle, .releaseHandle, .setCueFade, .dimmerFlash, .setGroupMaster: kind = .none
+        case .deckChoice, .fireHandle, .releaseHandle, .fireHandleFading, .releaseHandleFading, .setCueFade, .dimmerFlash, .setGroupMaster: kind = .none
         }
     }
 
@@ -153,6 +159,8 @@ struct ActionDraft: Equatable {
         case .workspace: return .recallWorkspace(userNumber: number)
         case .cueGo: return .cueGo(slot: max(slot, 1) - 1)
         case .cueFade: return .cueFade(slot: max(slot, 1) - 1, fadeOut: fadeOut)
+        case .cueRelease: return .cueRelease(slot: max(slot, 1) - 1)
+        case .cueFadeTime: return .cueFadeTime
         case .connectCue: return .connectCue
         case .flashSelection: return .flashSelection
         case .highlight: return .toggleHighlight

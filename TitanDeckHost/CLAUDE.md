@@ -200,6 +200,7 @@ TitanDeckHost/
   cue kept 0 (0.14-0.15 reported OK wrongly). `TitanActions.ReadFromCue` lets
   go of the cue (`CueSelection/Clear`), opens another playback
   (`TitanRecipes.OtherPlayback`) and then the cue again before reading.
+- **The last cue fade try** (0.21.2): `TitanRecipes.CueFadeAttempts(singleCue: true)` starts with avosupport.de's cue-time macro (`EnsurePlaybackCueSelected`, no FillTimes, no SelectCueByNumber), only when `Playbacks/IsCueHandle` says true. If the desk shows it doesn't stick either, remove cue fades rather than add another.
 - **Patch from CITP** (`Core/Citp/CitpPatch`, `PatchReader.UseCitp`): Titan's
   CAEX FixtureList (read only, asked for again after a FixtureModify) becomes the
   patch, so live levels need no report. Universe/channel are taken as 0-based

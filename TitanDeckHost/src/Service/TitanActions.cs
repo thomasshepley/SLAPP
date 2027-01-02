@@ -65,10 +65,12 @@ public sealed partial class TitanActions(TitanLog titanLog, CitpService citp)
         if (other is not null && currentSeconds is { } now && Math.Abs(now - seconds) < 0.05)
             return new TitanActionDto(true, $"{what}: the cue already has it", steps);
 
+        var single = await Read(TitanRecipes.IsSingleCue(titanId), token);
+        steps.Add($"A single cue: {single ?? "Titan didn't say"}" + (TitanRecipes.SaysYes(single) ? "" : ", so the cue-time macro isn't tried"));
         var errors = new List<string>();
-        foreach (var attempt in TitanRecipes.CueFadeAttempts(titanId, fadeOut, seconds, otherSeconds, current))
+        foreach (var attempt in TitanRecipes.CueFadeAttempts(titanId, fadeOut, seconds, otherSeconds, current, TitanRecipes.SaysYes(single)))
         {
-            if (!await Open(titanId, steps, token)) break;
+            if (!attempt.OpensCue && !await Open(titanId, steps, token)) break;
             var refused = await Run(attempt, steps, token);
             if (refused is not null)
             {
