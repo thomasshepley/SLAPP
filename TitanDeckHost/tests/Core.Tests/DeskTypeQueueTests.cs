@@ -80,8 +80,9 @@ public class DeskTypeQueueTests
         Assert.Equal(["@", "6", "4", "enter"], jobs[0].Keys);
         Assert.Equal(["1", "0", "1", "enter"], jobs[1].Keys);
         Assert.Equal(["@", "4", "8", "enter"], jobs[2].Keys);
-        Assert.True((await second).Typed, "superseded by the newer level, not a failure");
+        Assert.False(second.IsCompleted, "answered with what becomes of the newer level");
         foreach (var job in jobs) queue.Done(job.Id, true, null);
+        Assert.True((await second).Typed);
         Assert.True((await first).Typed);
         Assert.True((await selection).Typed);
         Assert.True((await third).Typed);

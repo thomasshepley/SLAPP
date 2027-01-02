@@ -53,7 +53,7 @@ builder.Services.AddHostedService<Advertiser>();
 builder.Services.AddSingleton<DmxUniverses>();
 builder.Services.AddSingleton<SacnListener>();
 builder.Services.AddHostedService(services => services.GetRequiredService<SacnListener>());
-builder.Services.AddSingleton(new DeskTypeQueue());
+builder.Services.AddSingleton(services => new DeskTypeQueue(desk: () => services.GetRequiredService<CitpService>().DeskNow()));
 builder.Services.AddSingleton<LiveDmxListener>();
 builder.Services.AddHostedService(services => services.GetRequiredService<LiveDmxListener>());
 builder.Services.AddSingleton<LevelService>();
@@ -73,6 +73,9 @@ app.Services.GetRequiredService<PatchReader>().Warm();
 
 // --- The iPad's API (port 4431). Everything but hello and pair needs a token. ---
 
+const string DeviceKey = "TitanDeckHost.Device";
+static string DeviceOf(HttpContext http) => http.Items[DeviceKey] as string ?? "";
+
 var network = app.MapGroup("/api/v1").AddEndpointFilter(async (context, next) =>
 {
     var http = context.HttpContext;
@@ -83,7 +86,8 @@ var network = app.MapGroup("/api/v1").AddEndpointFilter(async (context, next) =>
         || path.Equals("/api/v1/pair", StringComparison.OrdinalIgnoreCase)) return await next(context);
     var header = http.Request.Headers.Authorization.ToString();
     var token = header.StartsWith("Bearer ", StringComparison.Ordinal) ? header[7..] : null;
-    if (pairing.Authenticate(token) is null) return Results.Unauthorized();
+    if (pairing.Authenticate(token) is not { } device) return Results.Unauthorized();
+    http.Items[DeviceKey] = device.Id;
     return await next(context);
 });
 
@@ -221,7 +225,7 @@ network.MapPost("/desk/keys", async (DeskKeysRequest request, DeskRouteService r
     // line (typed whole, or why not), so the deck never shows "sent" for keys
     // that went nowhere.
     var started = DateTimeOffset.Now;
-    var result = await routes.Send(request.Keys, http.RequestAborted);
+    var result = await routes.Send(request.Keys, DeviceOf(http), request.Selected, http.RequestAborted);
     var took = (int)(DateTimeOffset.Now - started).TotalMilliseconds;
     var typing = result.Route == DeskRoute.Typing;
     var note = (result.Typed ? typing ? "typed on the PC for Titan" : "sent as " + DeskRoutes.Name(result.Route)
@@ -231,7 +235,7 @@ network.MapPost("/desk/keys", async (DeskKeysRequest request, DeskRouteService r
         result.Typed ? 200 : 409, took, note, null, !result.Typed, started);
     return result.Typed
         ? Results.Ok(new DeskKeysResponse(request.Keys.Count, true, DeskRoutes.Id(result.Route)))
-        : Results.Json(new { error = result.Problem + (result.Why is null ? "" : $" ({result.Why}.)") }, statusCode: StatusCodes.Status409Conflict);
+        : Results.Json(new { error = result.Problem + (result.Why is null ? "" : $" ({result.Why}.)"), nothingTyped = result.NothingTyped }, statusCode: StatusCodes.Status409Conflict);
 });
 
 // The ways in to the desk (Host 0.21): which there are, a self test of each
@@ -265,8 +269,12 @@ network.MapPost("/actions/cue-fade", async (CueFadeRequest request, TitanActions
         return Results.BadRequest(new { error = "That isn't a playback and a fade time." });
     return Results.Ok(await actions.CueFade(request, http.RequestAborted));
 });
-network.MapPost("/actions/clear-selection", async (TitanActions actions, HttpContext http) =>
-    Results.Ok(await actions.ClearSelection(http.RequestAborted)));
+network.MapPost("/actions/clear-selection", async (TitanActions actions, DeskTypeQueue queue, HttpContext http) =>
+{
+    var cleared = await actions.ClearSelection(http.RequestAborted);
+    if (cleared.Ok) queue.Cleared(DeviceOf(http));
+    return Results.Ok(cleared);
+});
 
 // TitanDeck's Groups page: a group's fixture numbers, for the deck to type
 // on the desk (read only on Titan; the WebAPI user's selection is put back).
@@ -397,7 +405,7 @@ local.MapGet("/desk/jobs/wait", async (DeskTypeQueue queue, IHostApplicationLife
 });
 local.MapPost("/desk/jobs/done", (DeskJobDoneRequest done, DeskTypeQueue queue) =>
 {
-    queue.Done(done.Id, done.Typed, done.Problem);
+    queue.Done(done.Id, done.Typed, done.Problem, done.NothingTyped);
     return Results.Ok();
 });
 

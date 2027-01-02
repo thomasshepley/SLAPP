@@ -34,6 +34,9 @@ public sealed partial class TitanActions(TitanLog titanLog, CitpService citp)
 
     public async Task<TitanActionDto> ClearSelection(CancellationToken token)
     {
+        // Over CITP it never touches the WebAPI user's editor, so it doesn't
+        // wait for a cue fade that's still being set (that can take seconds).
+        if (ClearOverCitp() is { } cleared) return cleared;
         await one.WaitAsync(token);
         try
         {
@@ -108,36 +111,28 @@ public sealed partial class TitanActions(TitanLog titanLog, CitpService citp)
         return (text, text is null ? null : TitanRecipes.Seconds(text));
     }
 
+    /// <summary>
+    /// Tells Titan over CITP that nothing is selected; null with no link to
+    /// send it on. Titan clears the desk's selection but doesn't send it back,
+    /// so there's nothing to check it with: the Host's copy of the selection is
+    /// cleared with it (CitpSession). No WebAPI clears after this: on Titan 19
+    /// they don't reach the desk's selection, and they held up the keys pressed
+    /// after CLEAR by seconds.
+    /// </summary>
+    private TitanActionDto? ClearOverCitp()
+    {
+        var before = citp.Selection();
+        if (TitanRecipes.PlanClear(before.Linked) != TitanRecipes.ClearPlan.CitpClear || !citp.ClearDeskSelection()) return null;
+        var had = before.Fixtures.Count == 0 ? "the Host knew of none selected" : $"{before.Fixtures.Count} were selected";
+        return new TitanActionDto(true, $"Cleared over CITP ({had})", [$"CITP: told Titan nothing is selected ({had})"]);
+    }
+
     private async Task<TitanActionDto> RunClear(CancellationToken token)
     {
         var steps = new List<string>();
         var errors = new List<string>();
-        var before = citp.Selection();
-        switch (TitanRecipes.PlanClear(before.Linked, before.Fixtures.Count))
-        {
-            case TitanRecipes.ClearPlan.AlreadyClear:
-                return new TitanActionDto(true, "Nothing selected on the desk (CITP), so nothing to clear", steps);
-            case TitanRecipes.ClearPlan.CitpClear:
-                if (citp.ClearDeskSelection())
-                {
-                    // Titan clears the desk's selection but doesn't send it
-                    // back, so there's nothing to check it with: the Host's
-                    // copy of the selection is cleared with it (CitpSession).
-                    // No WebAPI clears after this: on Titan 19 they don't
-                    // reach the desk's selection, and they held up the keys
-                    // pressed after CLEAR by seconds.
-                    steps.Add($"CITP: told Titan nothing is selected ({before.Fixtures.Count} were)");
-                    return new TitanActionDto(true, $"Cleared over CITP ({before.Fixtures.Count} were selected)", steps);
-                }
-                else
-                {
-                    errors.Add("CITP clear: no CITP link to send it on");
-                }
-                break;
-            default:
-                steps.Add("CITP isn't linked, so the Host can't clear the desk's selection over CITP or check it");
-                break;
-        }
+        if (ClearOverCitp() is { } cleared) return cleared;
+        steps.Add("CITP isn't linked, so the Host can't clear the desk's selection over CITP or check it");
         foreach (var attempt in TitanRecipes.ClearSelectionAttempts())
         {
             var refused = await Run(attempt, steps, token);

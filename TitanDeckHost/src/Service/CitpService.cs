@@ -115,6 +115,17 @@ public sealed class CitpService(HostPaths paths, TitanLog titanLog, PatchReader 
         }
     }
 
+    /// <summary>The desk's selection and when it last changed, for lines from two devices at once.</summary>
+    public DeskSelectionNow DeskNow()
+    {
+        lock (_gate)
+        {
+            return Latest() is { } now
+                ? new DeskSelectionNow(true, !now.HaveFixtureList, now.Selection, now.SelectionAt)
+                : DeskSelectionNow.Unknown;
+        }
+    }
+
     /// <summary>Linked, but Titan hasn't shared its fixture list: the selection's numbers are Titan's own ids.</summary>
     public bool NumbersAreGuessed
     {

@@ -83,6 +83,9 @@ struct HostStatus: Codable, Equatable {
 /// `POST /api/v1/desk/keys` (Host 0.10+): keypad keys to type on the PC for Titan.
 struct HostDeskKeysRequest: Codable, Equatable {
     let keys: [String]
+    /// The fixtures a level on its own is for (Host 0.21.1): another device
+    /// may have selected something else meanwhile. An older Host ignores it.
+    var selected: [Int]?
 }
 
 /// The Host's answer to desk keys. `confirmed` (Host 0.19+): its window
@@ -394,6 +397,8 @@ struct HostSlateNoteRequest: Codable {
 struct HostErrorBody: Codable {
     var error: String?
     var message: String?
+    /// Desk keys refused before the first one was typed (Host 0.21.1).
+    var nothingTyped: Bool?
 }
 
 enum HostAPI {
@@ -515,6 +520,8 @@ enum HostError: LocalizedError, Equatable {
     /// The PC no longer knows this iPad (removed in the Host window).
     case notPaired
     case refused(String)
+    /// Desk keys the Host refused before typing any, so the line can be sent again.
+    case notTyped(String)
     case server(Int, String?)
     case unreachable(String)
     case incompatible(Int)
@@ -523,7 +530,7 @@ enum HostError: LocalizedError, Equatable {
         switch self {
         case .noAddress: "No PC address set."
         case .notPaired: "The PC doesn't recognise this device any more. Pair again."
-        case .refused(let message): message
+        case .refused(let message), .notTyped(let message): message
         case .server(let code, let message): message ?? "The Host answered with error \(code)."
         case .unreachable(let detail): "Can't reach TitanDeck Host on the PC. \(detail)"
         case .incompatible(let version):
@@ -533,10 +540,12 @@ enum HostError: LocalizedError, Equatable {
 
     /// Turns a non-2xx answer into an error.
     static func from(status: Int, body: Data) -> HostError {
-        let message = (try? HostAPI.decoder.decode(HostErrorBody.self, from: body)).flatMap { $0.error ?? $0.message }
+        let answer = try? HostAPI.decoder.decode(HostErrorBody.self, from: body)
+        let message = answer.flatMap { $0.error ?? $0.message }
         switch status {
         case 401: return .notPaired
         case 403: return .refused(message ?? "The PC said no.")
+        case 409 where answer?.nothingTyped == true: return .notTyped(message ?? "The keys weren't typed.")
         default: return .server(status, message)
         }
     }

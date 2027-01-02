@@ -7,7 +7,7 @@ using TitanDeckHost.Core.Titan;
 namespace TitanDeckHost.Service;
 
 /// <summary>What became of a line: typed whole or why not, and the way it went.</summary>
-public sealed record DeskLineResult(bool Typed, string? Problem, DeskRoute Route, string? Why = null);
+public sealed record DeskLineResult(bool Typed, string? Problem, DeskRoute Route, string? Why = null, bool NothingTyped = false);
 
 /// <summary>
 /// The ways a keypad line gets to the desk (Host 0.21): typed by the Host
@@ -83,22 +83,25 @@ public sealed class DeskRouteService
 
     // --- Lines from the deck ---
 
-    /// <summary>A line from the iPad, by the chosen way. Same answer whichever way it goes.</summary>
-    public async Task<DeskLineResult> Send(IReadOnlyList<string> keys, CancellationToken cancel)
+    /// <summary>A line from the iPad, by the chosen way. Same answer whichever way it goes.
+    /// Only typing keeps two devices' lines apart (<see cref="DeskSharing"/>).</summary>
+    /// <param name="device">Whose line it is.</param>
+    /// <param name="selected">The fixtures a level on its own is for, when the device says.</param>
+    public async Task<DeskLineResult> Send(IReadOnlyList<string> keys, string device, IReadOnlyList<int>? selected, CancellationToken cancel)
     {
         if (_testing)
-            return new DeskLineResult(false, "TitanDeck Host is testing the ways in to the desk at the moment, so nothing was sent. Press it again when the test is done.", State.Route);
+            return new DeskLineResult(false, "TitanDeck Host is testing the ways in to the desk at the moment, so nothing was sent. Press it again when the test is done.", State.Route, NothingTyped: true);
         var state = State;
         var pick = _router.Pick(state, keys, DateTimeOffset.UtcNow);
-        if (pick.Problem is { } problem) return new DeskLineResult(false, problem, pick.Route);
+        if (pick.Problem is { } problem) return new DeskLineResult(false, problem, pick.Route, NothingTyped: true);
         // Typing on its own is exactly as it was before there were other ways.
         if (state.Route == DeskRoute.Typing && pick.Route == DeskRoute.Typing)
-            return await Carry(pick, keys, state, logAll: false, cancel);
+            return await Carry(pick, keys, state, logAll: false, cancel, device, selected);
         if (!await _line.WaitAsync(DeskTypeQueue.TooOld, cancel))
-            return new DeskLineResult(false, "The keys before these were still going out, so these weren't sent late.", pick.Route);
+            return new DeskLineResult(false, "The keys before these were still going out, so these weren't sent late.", pick.Route, NothingTyped: true);
         try
         {
-            return await Carry(pick, keys, state, logAll: false, cancel);
+            return await Carry(pick, keys, state, logAll: false, cancel, device, selected);
         }
         finally
         {
@@ -106,9 +109,10 @@ public sealed class DeskRouteService
         }
     }
 
-    private async Task<DeskLineResult> Carry(DeskRoutePick pick, IReadOnlyList<string> keys, DeskRouteState state, bool logAll, CancellationToken cancel)
+    private async Task<DeskLineResult> Carry(DeskRoutePick pick, IReadOnlyList<string> keys, DeskRouteState state, bool logAll, CancellationToken cancel,
+        string device = "", IReadOnlyList<int>? selected = null)
     {
-        if (Blocked(pick.Route, state) is { } blocked) return new DeskLineResult(false, blocked, pick.Route, pick.Why);
+        if (Blocked(pick.Route, state) is { } blocked) return new DeskLineResult(false, blocked, pick.Route, pick.Why, NothingTyped: true);
         switch (pick.Route)
         {
             case DeskRoute.TitanKeys:
@@ -119,8 +123,8 @@ public sealed class DeskRouteService
                 var problem = await _sacn.Press(state.Universe, state.Priority, state.Source, addresses);
                 return new DeskLineResult(problem is null, problem, pick.Route, pick.Why);
             default:
-                var typed = await _queue.Enqueue(keys, cancel: cancel);
-                return new DeskLineResult(typed.Typed, typed.Problem, pick.Route, pick.Why);
+                var typed = await _queue.Enqueue(keys, cancel: cancel, device: device, selected: selected);
+                return new DeskLineResult(typed.Typed, typed.Problem, pick.Route, pick.Why, typed.NothingTyped);
         }
     }
 
