@@ -69,7 +69,7 @@ enum DeckRenderer {
 
             if let emoji = key.emoji, !emoji.isEmpty {
                 // On its own the emoji fills the key; with a label it sits on top.
-                let bottom = drawEmoji(emoji, in: rect, alone: !hasLabel)
+                let bottom = drawEmoji(emoji, in: rect, alone: !hasLabel, ink: ink)
                 textRect = CGRect(x: textRect.minX, y: bottom, width: textRect.width, height: max(textRect.maxY - bottom, 1))
             } else if let name = key.sfSymbol,
                       let symbol = UIImage(systemName: name,
@@ -81,6 +81,10 @@ enum DeckRenderer {
                 symbol.draw(at: origin)
                 let below = origin.y + symbol.size.height + size.height * 0.04
                 textRect = CGRect(x: textRect.minX, y: below, width: textRect.width, height: max(textRect.maxY - below, 1))
+            } else if let standIn = key.symbolStandIn {
+                // A symbol this iPadOS doesn't have.
+                let bottom = drawEmoji(standIn, in: rect, alone: !hasLabel, ink: ink)
+                textRect = CGRect(x: textRect.minX, y: bottom, width: textRect.width, height: max(textRect.maxY - bottom, 1))
             }
 
             let hasIcon = key.emoji != nil || key.sfSymbol != nil
@@ -104,13 +108,19 @@ enum DeckRenderer {
         }
     }
 
-    /// Draws an emoji centred across the key, big when it's alone. Returns
-    /// the y where a label can start below it.
-    private static func drawEmoji(_ emoji: String, in rect: CGRect, alone: Bool) -> CGFloat {
+    /// Draws an emoji (or a word standing in for a symbol) centred across the
+    /// key, big when it's alone and smaller if it's too wide. Returns the y
+    /// where a label can start below it.
+    private static func drawEmoji(_ emoji: String, in rect: CGRect, alone: Bool, ink: UIColor) -> CGFloat {
         let fontSize = rect.height * (alone ? 0.56 : 0.34)
-        let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: fontSize)]
         let text = emoji as NSString
-        let bounds = text.size(withAttributes: attributes)
+        var attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: fontSize), .foregroundColor: ink]
+        var bounds = text.size(withAttributes: attributes)
+        let room = rect.width * 0.88
+        if bounds.width > room {
+            attributes[.font] = UIFont.systemFont(ofSize: fontSize * room / bounds.width)
+            bounds = text.size(withAttributes: attributes)
+        }
         let top = alone ? (rect.height - bounds.height) / 2 : rect.height * 0.06
         text.draw(at: CGPoint(x: (rect.width - bounds.width) / 2, y: top), withAttributes: attributes)
         return top + bounds.height + rect.height * 0.01

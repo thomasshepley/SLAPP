@@ -19,7 +19,7 @@ struct CompanionView: View {
                     sidebarRow(.gels, detail: "\(library.gels.count)")
                 }
                 Section("Tools") {
-                    ForEach([CompanionSection.beam, .stops, .power, .colour, .flicker, .sun]) { sidebarRow($0) }
+                    ForEach([CompanionSection.beam, .stops, .power, .colour, .flicker, .exposure, .sun]) { sidebarRow($0) }
                 }
                 Section {
                     sidebarRow(.settings)
@@ -78,6 +78,7 @@ struct CompanionView: View {
         case .power: PowerToolView(library: library)
         case .colour: ColourToolView(library: library)
         case .flicker: FlickerToolView(library: library)
+        case .exposure: ExposureToolView()
         case .sun: SunToolView()
         case .settings: CompanionSettingsView()
         }

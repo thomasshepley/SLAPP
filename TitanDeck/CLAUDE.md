@@ -98,6 +98,20 @@ briefly when they come up, and keep it conversational.
   `mock.lua`. The mock proves logic, not the console.
 - MA's software, libraries, images and show files never go in this repo (it's public).
 
+## Layouts on other devices (0.53)
+
+- Every layout written (saved, exported, or encoded any other way) has `version` (`DeckProfile.currentVersion`) and,
+  for each SF Symbol on a key or its pressed look, `symbolFallback`: an emoji or short word for a device without SF
+  Symbols, or an iPadOS without that one. `SymbolFallback` has the usual ones; a chosen one is kept in the key
+  (`symbolFallback`, nil = the usual one). A new symbol on a default key needs an emoji there (`PortableLayoutTests`).
+- No `version` = from before 0.53, read the same. Put the number up only when an older reader would get a new file
+  wrong. New actions and extra fields don't: a key whose action isn't known loads without it (`ProfileReading` counts
+  them for the import's alert). `ProfileStore.load` copies a file it can't read whole to `active-profile-kept.json`.
+- **Tabs:** `HiddenTabs` keeps the hidden ones, by `AppState.Mode`'s raw value: never rename those. Remote keeps its own
+  switch. Code that sets `appState.mode` must not pick a hidden tab.
+- **Hold to GO (Watch):** set on the iPhone (`WatchBridge.holdToGo`), sent in the application context; the Watch taps until
+  told otherwise. `Watch/FireButton` is both. What the iPhone doesn't know yet is left out of the context, never sent empty.
+
 ## Rule 1: never change project settings in Xcode's UI
 
 `TitanDeck.xcodeproj` is **generated** from `project.yml` by XcodeGen and is not
@@ -185,7 +199,7 @@ them together (e.g. `deck.onAction` -> `titan.perform`). Keep it that way.
 | M7 | 8-hour show-day soak test + in-app connection log (Settings -> Soak test log: totals, events, CSV export) | Log built - the soak test itself is on set |
 | M8 | Light keys for live playbacks (polls /titan/handles/Playbacks every 1 s), profile export/import via Files / iCloud Drive | Built - check on the real Titan that handles report user numbers |
 | M9 | iPhone + iPhone Duo: on-screen deck drawn from the same profiles (Stream Deck Kit is iPad-only), adaptive layouts, App Intents (Shortcuts, Siri, Action button, Control Center) | Built - needs testing on an iPhone. iPhone Duo simulator needs Xcode 27.1 |
-| M10 | Apple Watch: cue list (0.46.1: the deck's GO keys, then Titan's named playbacks; tap = go, swipe = release) and a numbered GO button (tap, 0.43.1), via the iPhone app | Built - the user has it on a Watch |
+| M10 | Apple Watch: cue list (0.46.1: the deck's GO keys, then Titan's named playbacks; tap = go, or hold since 0.53 if asked, swipe = release) and a numbered GO button (tap, 0.43.1), via the iPhone app | Built - the user has it on a Watch |
 | M11 | Default deck: 15-key Stream Deck in portrait - Avolites keypad (digits, Exit, Enter, Clear, @), Intensity +/-1/5/10%, Playbacks; Menu key (hold 1 s since 0.17) opens a menu of layouts; Titan command line shown on the Deck tab | Built - test on Titan |
 | M12 | Companion tab, core: fixture library (search, filters, specs, DMX chart, compare), beam/photometry, stops, power + cable, colour + gels (RGB/HSI converter, green/magenta), flicker (per fixture, with fixes), sun on a map with a time slider, units & mains | Built |
 | M13 | Companion: shows, patch builder (packer), universe plan, PDF cheat sheet, CSV / MA3 / Titan exports, `.slapp.json` import/export | Next |

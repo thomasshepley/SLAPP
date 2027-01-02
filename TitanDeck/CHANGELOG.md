@@ -7,6 +7,15 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.53.0 - 2027-01-02 - Choose your tabs, aperture and ND, hold to GO
+
+- **Choose which tabs show:** Settings > Tabs. Everything shows until you turn it off, a hidden tab keeps what's in it, and Settings always shows.
+- **Aperture & ND is back in Companion.** The stop for a light level, ISO, frame rate and shutter angle, a stack of ND filters, and new: pick the stop you want to shoot at and it says which ND to use, or how much light you need.
+- **Apple Watch: Hold to GO,** off unless you turn it on in Settings > Apple Watch on the iPhone. A cue or the GO button then needs half a second's hold, so a sleeve can't fire it. A tap is still the default.
+- **Key layouts can travel.** Exported layouts now have a version number, and an emoji or short word to show for every Apple symbol on a device without them. Pick your own under the symbol in the key editor. Your saved and exported layouts still load.
+- A layout from a newer TitanDeck now opens with the keys this version knows, and says how many it doesn't. Before, it wouldn't open at all. If that's the one saved on this device, the original file is kept beside it.
+- Fixed: the Watch's cue list could go empty when it woke the iPhone app in the background.
+
 ## 0.51.1 - 2027-01-01 - Hold for 0%, CLEAR and quick keys when keys overlap
 
 - **Hold for 0% brings the right lights back.** It now keeps which lights went down and what each was at, so they come back even if you change page, press CLEAR or select something else while holding. Lights at different levels each go back to their own.

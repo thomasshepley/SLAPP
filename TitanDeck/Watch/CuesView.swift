@@ -4,7 +4,8 @@ import WatchKit
 
 /// The cues the iPhone shares (0.46.1): the deck's GO keys first, then
 /// Titan's other named playbacks. Tap one to fire it; swipe it left to
-/// release it. The Digital Crown scrolls the list.
+/// release it. The Digital Crown scrolls the list. With Hold to GO on, a cue
+/// fires on a hold.
 struct CuesView: View {
     @EnvironmentObject private var model: WatchModel
 
@@ -39,7 +40,7 @@ struct CuesView: View {
     }
 
     private func row(_ cue: WatchCue) -> some View {
-        Button {
+        FireButton(holds: model.holdToGo) {
             WKInterfaceDevice.current().play(.click)
             model.fire(cue, release: false)
         } label: {

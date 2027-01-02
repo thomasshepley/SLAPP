@@ -8,6 +8,10 @@ enum SettingsKeys {
     /// Whether the Remote (desktop) tab is shown. Off by default on iPhone,
     /// where the app is mainly the Companion and Titan commands.
     static let remoteDesktopEnabled = "remoteDesktopEnabled"
+    /// The tabs that don't show (`HiddenTabs`). Remote has its own switch, above.
+    static let hiddenTabs = "app.hiddenTabs"
+    /// The Watch fires on a hold, not a tap. Set on the iPhone, sent to the Watch.
+    static let watchHoldToGo = "watch.holdToGo"
     /// Show mode (true) or Test mode: Show hides the test tools and turns
     /// the experimental ones off (Settings > Mode).
     static let showMode = "app.showMode"

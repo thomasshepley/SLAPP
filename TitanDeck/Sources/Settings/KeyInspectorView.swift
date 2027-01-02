@@ -46,10 +46,12 @@ struct KeyInspectorView: View {
         let symbol = key.sfSymbol?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         result.sfSymbol = symbol.isEmpty ? nil : symbol
         result.emoji = key.emoji.flatMap(KeyDefinition.cleanEmoji)
+        result.symbolFallback = key.symbolFallback.flatMap(SymbolFallback.clean)
         if var style = key.pressedStyle {
             let label = style.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             style.label = label.isEmpty ? nil : style.label
             style.emoji = style.emoji.flatMap(KeyDefinition.cleanEmoji)
+            style.symbolFallback = style.symbolFallback.flatMap(SymbolFallback.clean)
             let pressedSymbol = style.sfSymbol?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             style.sfSymbol = pressedSymbol.isEmpty ? nil : pressedSymbol
             // "While live" only makes sense for a playback key.
@@ -145,11 +147,12 @@ struct KeyInspectorView: View {
 
     private var iconSection: some View {
         Section {
-            IconFields(sfSymbol: $key.sfSymbol, emoji: $key.emoji, emptyTitle: "None")
+            IconFields(sfSymbol: $key.sfSymbol, emoji: $key.emoji, fallback: $key.symbolFallback,
+                       label: key.label, emptyTitle: "None")
         } header: {
             Text("Icon")
         } footer: {
-            Text("Any SF Symbol name works (browse them in Apple's free SF Symbols app), or any emoji from the emoji keyboard. With no label, the icon fills the key.")
+            Text("Any SF Symbol name works (browse them in Apple's free SF Symbols app), or any emoji from the emoji keyboard. With no label, the icon fills the key. Without symbols is what a device that isn't Apple's can show in place of a symbol: an emoji or a short word.")
         }
     }
 
@@ -169,7 +172,8 @@ struct KeyInspectorView: View {
                     .lineLimit(1...3)
                     .focused($focusedField, equals: .pressedLabel)
                     .wholeRowTapFocuses { focusedField = .pressedLabel }
-                IconFields(sfSymbol: pressedBinding(\.sfSymbol), emoji: pressedBinding(\.emoji), emptyTitle: "Same")
+                IconFields(sfSymbol: pressedBinding(\.sfSymbol), emoji: pressedBinding(\.emoji),
+                           fallback: pressedBinding(\.symbolFallback), label: key.label, emptyTitle: "Same")
             }
         } header: {
             Text("When pressed")
@@ -422,6 +426,9 @@ private struct SwatchGrid: View {
 private struct IconFields: View {
     @Binding var sfSymbol: String?
     @Binding var emoji: String?
+    /// What's shown for the symbol where there are no SF Symbols; nil = the usual one.
+    @Binding var fallback: String?
+    let label: String
     let emptyTitle: String
 
     private enum Kind: Hashable { case none, symbol, emoji }
@@ -452,6 +459,8 @@ private struct IconFields: View {
             Text("Emoji").tag(Kind.emoji)
         }
         .pickerStyle(.segmented)
+        // Chosen for that symbol, so another one starts from its usual one.
+        .onChange(of: sfSymbol) { _, _ in fallback = nil }
         switch kind.wrappedValue {
         case .none:
             EmptyView()
@@ -462,6 +471,11 @@ private struct IconFields: View {
             quickPicks(KeyInspectorView.symbols) { name in
                 Button { sfSymbol = name } label: { Image(systemName: name) }
                     .accessibilityLabel(name)
+            }
+            LabeledContent("Without symbols") {
+                TextField("Without symbols", text: text($fallback),
+                          prompt: Text(SymbolFallback.automatic(for: sfSymbol, label: label) ?? "Just the label"))
+                    .multilineTextAlignment(.trailing)
             }
         case .emoji:
             TextField("Emoji", text: text($emoji))

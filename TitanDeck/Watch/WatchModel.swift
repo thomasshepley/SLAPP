@@ -34,6 +34,11 @@ final class WatchModel: NSObject, ObservableObject {
         didSet { UserDefaults.standard.set(host, forKey: WatchReply.hostContextKey) }
     }
 
+    /// Fire on a hold, not a tap: Settings > Apple Watch on the iPhone. A tap until it says so.
+    @Published private(set) var holdToGo = UserDefaults.standard.bool(forKey: WatchReply.holdContextKey) {
+        didSet { UserDefaults.standard.set(holdToGo, forKey: WatchReply.holdContextKey) }
+    }
+
     override init() {
         let saved = UserDefaults.standard.integer(forKey: "watchPlayback")
         playback = saved > 0 ? saved : 1
@@ -97,8 +102,9 @@ final class WatchModel: NSObject, ObservableObject {
             : Outcome(ok: false, text: error ?? "Titan didn't answer")
     }
 
-    /// What the iPhone shares: the Titan address and the cue list.
-    fileprivate func received(host newHost: String?, cues newCues: [WatchCue]?) {
+    /// What the iPhone shares: the Titan address, the cue list and hold or tap.
+    fileprivate func received(host newHost: String?, cues newCues: [WatchCue]?, hold: Bool?) {
+        if let hold, hold != holdToGo { holdToGo = hold }
         if let newHost, newHost != host { host = newHost }
         if let newCues, newCues != cues { cues = newCues }
     }
@@ -118,6 +124,7 @@ extension WatchModel: WCSessionDelegate {
         let host = context[WatchReply.hostContextKey] as? String
         // No list in it at all (an older iPhone app): keep the one there is.
         let cues = context[WatchCue.contextKey] == nil ? nil : WatchCue.list(from: context[WatchCue.contextKey])
-        Task { @MainActor in self.received(host: host, cues: cues) }
+        let hold = context[WatchReply.holdContextKey] as? Bool
+        Task { @MainActor in self.received(host: host, cues: cues, hold: hold) }
     }
 }

@@ -12,6 +12,14 @@ struct DeckPage: Codable, Identifiable, Hashable {
 }
 
 struct DeckProfile: Codable, Identifiable, Hashable {
+    /// The layout format this TitanDeck writes. Files from before 0.53 have no
+    /// number and count as 0; they read the same. Only put it up when an older
+    /// reader (an iPad, or the cart's Pi) would get a new file wrong: a new
+    /// action or an extra field isn't that.
+    static let currentVersion = 1
+    /// Always the current one: what was read is in this format now. What the
+    /// file itself said is in `ProfileReading`.
+    let version = DeckProfile.currentVersion
     var id = UUID()
     var name: String
     /// Number of keys the profile was laid out for (32 = Stream Deck XL / Module 32).
