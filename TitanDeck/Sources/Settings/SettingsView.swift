@@ -16,7 +16,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.showMode) private var showMode = false
 
     enum Page: String, CaseIterable, Identifiable, Hashable {
-        case titan, desk, console, deck, remoteDesktop, host, watch, diagnostics, about
+        case titan, desk, console, deck, tabs, remoteDesktop, host, watch, diagnostics, about
 
         var id: Self { self }
 
@@ -26,6 +26,7 @@ struct SettingsView: View {
             case .desk: "Desk"
             case .console: "grandMA console"
             case .deck: "Deck"
+            case .tabs: "Tabs"
             case .remoteDesktop: "Remote desktop"
             case .host: "TitanDeck Host"
             case .watch: "Apple Watch"
@@ -40,6 +41,7 @@ struct SettingsView: View {
             case .desk: "Desk link, sharing the desk's user"
             case .console: "grandMA3 or grandMA2, for the Console tab"
             case .deck: "Keys and pages, Groups page"
+            case .tabs: "Which ones show"
             case .remoteDesktop: "The Titan PC's screen"
             case .host: "Pairing, sending files"
             case .watch: "GO from your wrist"
@@ -54,6 +56,7 @@ struct SettingsView: View {
             case .desk: "link"
             case .console: "slider.vertical.3"
             case .deck: "square.grid.3x3.fill"
+            case .tabs: "rectangle.3.group"
             case .remoteDesktop: "display"
             case .host: "desktopcomputer"
             case .watch: "applewatch"
@@ -124,6 +127,8 @@ struct SettingsView: View {
         case .deck:
             DeckSection(deck: appState.deck)
             GroupSetsSection()
+        case .tabs:
+            TabsSection()
         case .remoteDesktop:
             RemoteDesktopSection(session: appState.rdp)
         case .host:
@@ -510,6 +515,7 @@ private struct DeckSection: View {
     @State private var confirmReset = false
     @State private var isImporting = false
     @State private var importError: String?
+    @State private var importNotice: String?
 
     var body: some View {
         // Its keys on screen are what's used now; a real Stream Deck still
@@ -564,7 +570,7 @@ private struct DeckSection: View {
             Button("Import profile...", systemImage: "square.and.arrow.down") { isImporting = true }
                 .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json]) { result in
                     do {
-                        try appState.importProfile(from: result.get())
+                        importNotice = try appState.importProfile(from: result.get())
                     } catch {
                         importError = error.localizedDescription
                     }
@@ -574,7 +580,14 @@ private struct DeckSection: View {
                 } message: {
                     Text(importError ?? "")
                 }
+            // On a row of its own: one view only shows one alert.
             Button("Reset to default profile", role: .destructive) { confirmReset = true }
+                .alert("Imported, with something missing",
+                       isPresented: Binding(get: { importNotice != nil }, set: { if !$0 { importNotice = nil } })) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(importNotice ?? "")
+                }
                 .confirmationDialog("Replace the current deck profile with the default?",
                                     isPresented: $confirmReset, titleVisibility: .visible) {
                     Button("Reset", role: .destructive) { appState.resetProfileToDefault() }
@@ -591,13 +604,21 @@ private struct WatchSection: View {
         if watch.isPaired {
             Section {
                 LabeledContent("Watch app", value: watch.isWatchAppInstalled ? "Installed" : "Not installed")
+                Toggle(isOn: $watch.holdToGo) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Hold to GO")
+                        Text("Hold a cue or the GO button for half a second to fire it, so a sleeve can't. Off: a tap fires.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 if let last = watch.lastCommand {
                     LabeledContent("Last from Watch", value: last)
                 }
             } header: {
                 Text("Apple Watch")
             } footer: {
-                Text("Install TitanDeck on the Watch from the Watch app on this iPhone. The Watch lists the deck's GO keys and Titan's named playbacks: tap a cue to fire it, swipe it left to release it. Swipe sideways for the numbered GO button (Digital Crown picks the playback; tap or double tap to fire). The Watch works through this iPhone, which it wakes by itself: TitanDeck needn't be open.")
+                Text("Install TitanDeck on the Watch from the Watch app on this iPhone. The Watch lists the deck's GO keys and Titan's named playbacks: tap a cue to fire it (or hold it, with Hold to GO on), swipe it left to release it. Swipe sideways for the numbered GO button (Digital Crown picks the playback; tap or double tap to fire. Double tap, the finger pinch, still fires with Hold to GO on). The Watch works through this iPhone, which it wakes by itself: TitanDeck needn't be open.")
             }
         }
     }

@@ -115,4 +115,6 @@ struct WatchReply: Equatable {
 
     /// Key the iPhone uses to share its Titan host with the Watch.
     static let hostContextKey = "titanHost"
+    /// Key for whether the Watch fires on a hold (true) or a tap.
+    static let holdContextKey = "holdToGo"
 }

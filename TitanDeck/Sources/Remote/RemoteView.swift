@@ -7,6 +7,7 @@ import SwiftUI
 struct RemoteView: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject var session: RDPSession
+    @AppStorage(SettingsKeys.hiddenTabs) private var hiddenTabs = HiddenTabs()
     /// The iPad's on-screen keyboard, typing on the PC.
     @State private var softKeyboardShown = false
     /// The top bar's controls (keyboard, Menu, connection) folded away behind
@@ -265,8 +266,12 @@ struct RemoteView: View {
     /// live). The session stays connected in the background.
     private var menuButton: some View {
         Menu {
-            Button("Deck", systemImage: "square.grid.3x3.fill") { appState.mode = .deck }
-            Button("Companion", systemImage: "lightbulb.2") { appState.mode = .companion }
+            if !hiddenTabs.contains(.deck) {
+                Button("Deck", systemImage: "square.grid.3x3.fill") { appState.mode = .deck }
+            }
+            if !hiddenTabs.contains(.companion) {
+                Button("Companion", systemImage: "lightbulb.2") { appState.mode = .companion }
+            }
             Button("Settings", systemImage: "gearshape") { appState.mode = .settings }
             Divider()
             Button("Send Files to PC", systemImage: "paperplane.fill") { appState.showingFileDrop = true }

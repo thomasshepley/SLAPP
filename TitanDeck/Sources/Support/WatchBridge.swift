@@ -21,12 +21,21 @@ final class WatchBridge: NSObject, ObservableObject {
     @Published private(set) var isWatchAppInstalled = false
     @Published private(set) var lastCommand: String?
 
+    /// The Watch fires on a hold, not a tap (Settings > Apple Watch). Off unless asked for.
+    @Published var holdToGo = UserDefaults.standard.bool(forKey: SettingsKeys.watchHoldToGo) {
+        didSet {
+            UserDefaults.standard.set(holdToGo, forKey: SettingsKeys.watchHoldToGo)
+            push()
+        }
+    }
+
     private var titan: TitanClient?
     /// Used when the Watch woke the app and TitanDeck's own client isn't up yet.
     private var standIn: TitanClient?
     /// Latest host and cues, re-sent once the session finishes activating.
     private var host: String?
-    private var cues: [WatchCue] = []
+    /// Nil until the app has a list: woken in the background it never gets one.
+    private var cues: [WatchCue]?
     private var onFired: ((WatchCommand, TitanResult) -> Void)?
     private var activated = false
 
@@ -52,7 +61,8 @@ final class WatchBridge: NSObject, ObservableObject {
 
     /// Shares the cues the Watch can fire: the deck's GO keys and Titan's named playbacks.
     func shareCues(_ cues: [WatchCue]) {
-        guard cues != self.cues else { return }
+        // An empty one before there's been any isn't news: the Watch keeps its own.
+        guard cues != self.cues ?? [] else { return }
         self.cues = cues
         push()
     }
@@ -60,9 +70,15 @@ final class WatchBridge: NSObject, ObservableObject {
     /// The whole context each time: a new one replaces the last.
     private func push() {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
-        var context: [String: Any] = [WatchCue.contextKey: cues.prefix(WatchCue.most).map(\.dictionary)]
+        try? WCSession.default.updateApplicationContext(Self.context(host: host, cues: cues, holdToGo: holdToGo))
+    }
+
+    /// What isn't known is left out, and the Watch keeps what it had.
+    nonisolated static func context(host: String?, cues: [WatchCue]?, holdToGo: Bool) -> [String: Any] {
+        var context: [String: Any] = [WatchReply.holdContextKey: holdToGo]
+        if let cues { context[WatchCue.contextKey] = cues.prefix(WatchCue.most).map(\.dictionary) }
         if let host { context[WatchReply.hostContextKey] = host }
-        try? WCSession.default.updateApplicationContext(context)
+        return context
     }
 
     fileprivate func handle(_ command: WatchCommand, reply: @escaping ([String: Any]) -> Void) {

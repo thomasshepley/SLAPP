@@ -50,6 +50,38 @@ enum Exposure {
         return (round(exact, places: 2), nearestFStop(exact))
     }
 
+    /// The lux that gives an aperture: the other way round from `aperture`.
+    static func lux(forAperture n: Double, iso: Double, shutter: Double) -> Double {
+        n * n * shutter * 250 / iso
+    }
+
+    /// Stops of light to lose to shoot at an aperture. Below zero, that many
+    /// more stops of light are needed.
+    static func stopsToLose(lux: Double, iso: Double, shutter: Double, aperture n: Double) -> Double {
+        log2(lux / self.lux(forAperture: n, iso: iso, shutter: shutter))
+    }
+
+    /// The light left behind a filter that takes some stops away.
+    static func lux(_ lux: Double, behindStops stops: Double) -> Double { lux * pow(2, -stops) }
+
+    /// The ND filters that come closest to some stops, strongest first, each
+    /// used once: 4 stops = 1.2, 8 = 2.1 + 0.3. Empty for less than half a stop.
+    static func filters(forStops stops: Double) -> [Double] {
+        // In whole stops, as filters are made: 0.3 is called one stop.
+        var left = Int(max(0, stops.isFinite ? stops : 0).rounded())
+        var used: [Double] = []
+        for density in ndFilters.reversed() {
+            let worth = Int((density / 0.3).rounded())
+            guard worth <= left else { continue }
+            used.append(density)
+            left -= worth
+        }
+        return used
+    }
+
+    /// The usual camera ND filters, by density.
+    static let ndFilters: [Double] = [0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1]
+
     static func nearestFStop(_ n: Double) -> Double {
         fStops.min { abs(log2($0) - log2(n)) < abs(log2($1) - log2(n)) } ?? fStops[0]
     }

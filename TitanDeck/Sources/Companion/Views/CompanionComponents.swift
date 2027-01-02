@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Companion's sections, in sidebar order.
 enum CompanionSection: String, CaseIterable, Identifiable, Hashable {
-    case fixtures, gels, beam, stops, power, colour, flicker, sun, settings
+    case fixtures, gels, beam, stops, power, colour, flicker, exposure, sun, settings
 
     var id: Self { self }
 
@@ -16,6 +16,7 @@ enum CompanionSection: String, CaseIterable, Identifiable, Hashable {
         case .power: return "Power & Cable"
         case .colour: return "Colour & Gels"
         case .flicker: return "Flicker"
+        case .exposure: return "Aperture & ND"
         case .sun: return "Sun"
         case .settings: return "Units & Mains"
         }
@@ -30,6 +31,7 @@ enum CompanionSection: String, CaseIterable, Identifiable, Hashable {
         case .power: return "bolt.fill"
         case .colour: return "paintpalette.fill"
         case .flicker: return "camera.aperture"
+        case .exposure: return "camera.filters"
         case .sun: return "sun.horizon.fill"
         case .settings: return "gearshape.fill"
         }
@@ -44,6 +46,7 @@ enum CompanionSection: String, CaseIterable, Identifiable, Hashable {
         case .power: return .red
         case .colour: return .pink
         case .flicker: return .teal
+        case .exposure: return .brown
         case .sun: return .blue
         case .settings: return .gray
         }
@@ -58,6 +61,7 @@ enum CompanionSection: String, CaseIterable, Identifiable, Hashable {
         case .power: return "Load, distro and cable sizing"
         case .colour: return "Mired, CTO/CTB, HSI and tint"
         case .flicker: return "Will it flicker on camera, and the fix"
+        case .exposure: return "The stop for a light level, and ND to get there"
         case .sun: return "Sun path on a map, golden and blue hour"
         case .settings: return "Metric or imperial, 50 or 60 Hz"
         }

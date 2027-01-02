@@ -144,6 +144,29 @@ final class CompanionCalcTests: XCTestCase {
                              Exposure.aperture(lux: 2000, iso: 100, shutter: 50).exact)
     }
 
+    func testNdForAnAperture() {
+        // f/8 at ISO 100, 1/50 is 8000 lux; f/2.8 is three stops less light.
+        let needed = Exposure.lux(forAperture: 8, iso: 100, shutter: 50)
+        XCTAssertEqual(needed, 8000, accuracy: 1)
+        XCTAssertEqual(Exposure.aperture(lux: needed, iso: 100, shutter: 50).exact, 8, accuracy: 0.01)
+        let over = Exposure.stopsToLose(lux: 8000, iso: 100, shutter: 50, aperture: 2.8)
+        XCTAssertEqual(over, 3, accuracy: 0.05)
+        XCTAssertEqual(Exposure.filters(forStops: over), [0.9])
+        let behind = Exposure.lux(8000, behindStops: over)
+        XCTAssertEqual(Exposure.aperture(lux: behind, iso: 100, shutter: 50).exact, 2.8, accuracy: 0.01)
+        XCTAssertLessThan(Exposure.stopsToLose(lux: 500, iso: 100, shutter: 50, aperture: 8), -3.9, "needs light, not ND")
+    }
+
+    func testNdFiltersAddUpToTheStops() {
+        for stops in 1 ... 10 {
+            let used = Exposure.filters(forStops: Double(stops))
+            XCTAssertEqual(Exposure.stack(densities: used).density, Double(stops) * 0.3, accuracy: 0.001)
+        }
+        XCTAssertEqual(Exposure.filters(forStops: 0.4), [])
+        XCTAssertEqual(Exposure.filters(forStops: -2), [])
+        XCTAssertEqual(Exposure.filters(forStops: .infinity), [])
+    }
+
     // MARK: Power, cable
 
     func testPowerBudget() {

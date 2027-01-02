@@ -7,7 +7,8 @@ import UIKit
 /// never talk to each other directly - everything is wired up here.
 @MainActor
 final class AppState: ObservableObject {
-    enum Mode: Hashable {
+    /// The tabs, in order. The names are saved (`HiddenTabs`): don't rename them.
+    enum Mode: String, CaseIterable, Identifiable {
         case remote
         case deck
         case console
@@ -16,6 +17,8 @@ final class AppState: ObservableObject {
         case slates
         case fx
         case settings
+
+        var id: Self { self }
     }
 
     @Published var mode: Mode = .remote
@@ -2300,12 +2303,14 @@ final class AppState: ObservableObject {
         save(profile)
     }
 
-    /// Replaces the deck profile with an imported one.
-    func importProfile(from url: URL) throws {
+    /// Replaces the deck profile with an imported one. Returns what to tell
+    /// the person about it, if it didn't all come over.
+    func importProfile(from url: URL) throws -> String? {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        let profile = try ProfileCoding.decode(Data(contentsOf: url))
-        updateProfile(profile)
+        let imported = try ProfileCoding.importing(Data(contentsOf: url))
+        updateProfile(imported.profile)
+        return imported.notice
     }
 
     private func save(_ profile: DeckProfile) {

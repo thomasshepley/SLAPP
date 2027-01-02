@@ -3,8 +3,8 @@ import SwiftUI
 import WatchKit
 
 /// One big GO. Turn the Digital Crown to pick the playback, tap the button
-/// to fire (0.43.1: a tap, not a hold), or use double tap (finger pinch) when
-/// your hands are full.
+/// to fire (0.43.1: a tap, not a hold, unless Hold to GO is on in the iPhone
+/// app), or use double tap (finger pinch) when your hands are full.
 struct GoView: View {
     @EnvironmentObject private var model: WatchModel
     @State private var crown: Double = 1
@@ -44,21 +44,25 @@ struct GoView: View {
 
     private var goButton: some View {
         let color: Color = model.kind == .go ? .green : .red
-        // Double tap (Series 9 / Ultra 2 and later) presses this button too.
-        return Button(action: fire) {
+        // Double tap (Series 9 / Ultra 2 and later) presses this button too,
+        // whether fingers have to hold it or not.
+        return FireButton(holds: model.holdToGo, ring: true, action: fire) {
             ZStack {
                 Circle()
                     .fill(color)
                 if model.isFiring {
                     ProgressView()
                 } else {
-                    Text(model.kind == .go ? "GO" : "REL")
-                        .font(.title2.weight(.heavy))
+                    VStack(spacing: 0) {
+                        Text(model.kind == .go ? "GO" : "REL")
+                            .font(.title2.weight(.heavy))
+                        if model.holdToGo {
+                            Text("HOLD").font(.caption2.weight(.bold))
+                        }
+                    }
                 }
             }
         }
-        .buttonStyle(PressStyle())
-        .handGestureShortcut(.primaryAction)
         .frame(width: 92, height: 92)
         .contentShape(Circle())
         .accessibilityLabel("\(model.kind == .go ? "Go" : "Release") playback \(model.playback)")
@@ -67,15 +71,5 @@ struct GoView: View {
     private func fire() {
         WKInterfaceDevice.current().play(.click)
         model.fire()
-    }
-}
-
-/// Dims and shrinks the GO button while a finger is on it.
-private struct PressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.75 : 1)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
