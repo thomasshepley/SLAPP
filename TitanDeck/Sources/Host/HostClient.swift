@@ -205,6 +205,20 @@ struct HostClient: Sendable {
         return try await send(request)
     }
 
+    /// This deck's keys, for the cart's touchscreen to fetch (Host 0.22+).
+    /// - Parameter deck: `CartKeys` as JSON.
+    func shareDeck(_ deck: Data) async throws {
+        var request = try request("deck/shared", method: "POST")
+        request.timeoutInterval = 5
+        request.httpBody = deck
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let (data, response) = try await transport { try await Self.session.data(for: request) }
+        if (response as? HTTPURLResponse)?.statusCode == 404 {
+            throw HostError.refused("TitanDeck Host on the PC is too old for this. Update it to 0.22 or later.")
+        }
+        try check(response, body: data)
+    }
+
     // MARK: - FX (Host 0.16+, Test mode)
 
     /// A Prism layer fixture's controls set (or released) by the Host.

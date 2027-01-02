@@ -510,6 +510,8 @@ private struct DeckSection: View {
     @State private var confirmReset = false
     @State private var isImporting = false
     @State private var importError: String?
+    @State private var isSending = false
+    @State private var sentToCart: String?
 
     var body: some View {
         // Its keys on screen are what's used now; a real Stream Deck still
@@ -560,6 +562,19 @@ private struct DeckSection: View {
             }
             ShareLink(item: ProfileFile(profile: deck.profile), preview: SharePreview("TitanDeck profile: \(deck.profile.name)")) {
                 Label("Export profile", systemImage: "square.and.arrow.up")
+            }
+            Button("Send keys to the cart", systemImage: "cart") {
+                isSending = true
+                Task {
+                    sentToCart = await appState.sendKeysToCart()
+                    isSending = false
+                }
+            }
+            .disabled(isSending)
+            .alert("Keys for the cart", isPresented: Binding(get: { sentToCart != nil }, set: { if !$0 { sentToCart = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(sentToCart ?? "")
             }
             Button("Import profile...", systemImage: "square.and.arrow.down") { isImporting = true }
                 .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json]) { result in

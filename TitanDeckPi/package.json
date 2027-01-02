@@ -1,0 +1,12 @@
+{
+  "name": "titandeck-pi",
+  "version": "0.1.0",
+  "description": "TitanDeck's deck keys on a touchscreen, run by a Raspberry Pi",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-timeout=60000"
+  }
+}

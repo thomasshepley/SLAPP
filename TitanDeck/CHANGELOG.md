@@ -7,6 +7,11 @@ the GitHub Actions run that built it. The top entry is shown in the app
 so add an entry - and bump `MARKETING_VERSION` in `project.yml` to match -
 with every change that goes to `main`.
 
+## 0.52.0 - 2027-01-01 - Your keys on the cart
+
+- New in Settings > Deck keys: Send keys to the cart. It sends this deck's pages, cue keys, group sets, flash fades and held key colour to the lighting cart's touchscreen, a Raspberry Pi that now works Titan as a TitanDeck of its own.
+- It needs TitanDeck Host 0.22 on the Titan PC, with both this device and the cart paired to it. The cart never swaps its keys by itself once it has some: it says new ones are there, and you tap to load them.
+
 ## 0.51.1 - 2027-01-01 - Hold for 0%, CLEAR and quick keys when keys overlap
 
 - **Hold for 0% brings the right lights back.** It now keeps which lights went down and what each was at, so they come back even if you change page, press CLEAR or select something else while holding. Lights at different levels each go back to their own.

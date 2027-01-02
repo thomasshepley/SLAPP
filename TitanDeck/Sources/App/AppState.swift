@@ -2308,6 +2308,20 @@ final class AppState: ObservableObject {
         updateProfile(profile)
     }
 
+    /// Sends the deck's keys to TitanDeck Host for the cart's touchscreen. In
+    /// words for the screen, how it went.
+    func sendKeysToCart() async -> String {
+        guard let client = host.client else { return "Pair with TitanDeck Host on the Titan PC first." }
+        do {
+            let keys = CartKeys(profile: deck.profile, groupSets: groupSettings,
+                                flashFadeRules: flashFadeRules, heldColour: heldKeyColour)
+            try await client.shareDeck(JSONEncoder().encode(keys))
+            return "Sent. The cart picks them up in a few seconds. If it already has keys from a TitanDeck, tap Load new keys in its settings."
+        } catch {
+            return "Not sent. " + error.localizedDescription
+        }
+    }
+
     private func save(_ profile: DeckProfile) {
         do {
             try store.save(profile)

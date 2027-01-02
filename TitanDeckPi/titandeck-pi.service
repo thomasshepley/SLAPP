@@ -1,0 +1,31 @@
+[Unit]
+Description=TitanDeck keys for the cart's touchscreen
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/env node /opt/titandeck-pi/server.js
+Restart=always
+RestartSec=2
+# Long enough to put back anything held at 0% before it stops.
+TimeoutStopSec=15
+
+# A user of its own. The pairing lives in /var/lib/titandeck-pi, which nothing
+# else on the Pi but root can read.
+DynamicUser=yes
+StateDirectory=titandeck-pi
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

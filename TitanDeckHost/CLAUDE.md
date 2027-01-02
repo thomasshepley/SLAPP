@@ -21,6 +21,7 @@ TitanDeckHost/
 │                  Slate/ (SlateNumbers, LookDiff, LookWatcher, SlateBook),
 │                  TitanRecipes (the ways TitanDeck's cue fade / Clear are tried on Titan 19),
 │                  DeskRoutes (ways in to the desk's keypad: choice, router, self test's thinking),
+│                  Deck/SharedDeck (one TitanDeck's keys kept for another),
 │                  TitanInputs / TriggerKeys (the keys by WebAPI / by sACN), Sacn/SacnKeyStream
 ├── src/Service/   net8.0-windows Windows service (LocalSystem): Kestrel API on
 │                  0.0.0.0:4431 (paired iPad) and 127.0.0.1:4432 (the Host window),
@@ -83,6 +84,9 @@ TitanDeckHost/
 - **Personalities:** `PatchReader.PersonalityFolders` looks for `FixtureLibrary` / `Personalities` up to 4 folders
   under `Avolites` in Program Files, Program Files (x86) and ProgramData (Titan 19 nests by version). On the
   user's Titan 19 PC (16 Nov): 21,062 personalities found, intensity channel known for 330 of 396 fixtures.
+- **Deck keys pass through (0.22)**: `POST /api/v1/deck/shared` from the iPad, `GET ...?have=<revision>` from
+  `../TitanDeckPi` (204 when it has them already). Kept whole in `Data\shared-deck.json` and never read beyond
+  "has pages", so a new kind of key needs no Host update.
 - **Anything that needs admin happens in the service**, never the window app.
 - **The iPad's API is paired.** Only `/api/v1/hello` and `/api/v1/pair` work
   without a token; match them exactly. Fixes that weaken the PC (Defender

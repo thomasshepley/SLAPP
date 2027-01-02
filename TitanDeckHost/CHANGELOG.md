@@ -6,6 +6,11 @@ until it's show-ready (1.0): MINOR for features, PATCH for fixes. Keep
 (ChangelogTests checks). Each version is published as a GitHub release
 `host-v<version>` with the installer attached.
 
+## 0.22.0 - 2027-01-01 - Your keys on the cart
+
+- Passes one TitanDeck's deck keys to another: send them from the iPad (TitanDeck 0.52) and the cart's touchscreen, a Raspberry Pi running TitanDeck's keys, picks them up. Only paired devices can send or fetch them, and only the last lot is kept.
+- The cart pairs like any other device: Pair a device, then type the 6 digits on its screen.
+
 ## 0.21.1 - 2027-01-01 - CLEAR always reaches the desk, and two devices don't clash
 
 - **Fixed: CLEAR could say it worked and leave the desk's selection.** The Host sent nothing when its own copy of the selection was empty, and that copy can be wrong: a fixture with no user number, one missing from Titan's CITP list, or a link that has only just come back. Now it always tells Titan when CITP is linked.
