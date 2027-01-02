@@ -218,20 +218,27 @@ struct ShowStarterView: View {
     }
 }
 
-private struct NewShowButtons: View {
+struct NewShowButtons: View {
     let store: ShowRecipeStore
+    /// Called once it's been added and selected.
+    var added: () -> Void = {}
 
     var body: some View {
         let usual = StarterExample.usual
-        Button(usual.title, systemImage: usual.symbol) { store.add(usual.recipe(from: CompanionLibrary.shared)) }
-        Button("Empty", systemImage: "doc") { store.add(ShowRecipe()) }
+        Button(usual.title, systemImage: usual.symbol) { add(usual.recipe(from: CompanionLibrary.shared)) }
+        Button("Empty", systemImage: "doc") { add(ShowRecipe()) }
         Section("With lights in") {
             ForEach(StarterExample.allCases.filter { $0 != usual }) { example in
                 Button(example.title, systemImage: example.symbol) {
-                    store.add(example.recipe(from: CompanionLibrary.shared))
+                    add(example.recipe(from: CompanionLibrary.shared))
                 }
             }
         }
+    }
+
+    private func add(_ recipe: ShowRecipe) {
+        store.add(recipe)
+        added()
     }
 }
 

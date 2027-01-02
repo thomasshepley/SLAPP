@@ -3,12 +3,13 @@ import SwiftUI
 
 /// The Companion's sections, in sidebar order.
 enum CompanionSection: String, CaseIterable, Identifiable, Hashable {
-    case fixtures, gels, beam, stops, power, colour, flicker, sun, settings
+    case shows, fixtures, gels, beam, stops, power, colour, flicker, sun, settings
 
     var id: Self { self }
 
     var title: String {
         switch self {
+        case .shows: return "Shows"
         case .fixtures: return "Fixtures"
         case .gels: return "Gels"
         case .beam: return "Beam & Photometry"
@@ -23,6 +24,7 @@ enum CompanionSection: String, CaseIterable, Identifiable, Hashable {
 
     var symbol: String {
         switch self {
+        case .shows: return "folder.fill"
         case .fixtures: return "lightbulb.2.fill"
         case .gels: return "swatchpalette.fill"
         case .beam: return "light.beacon.max.fill"
@@ -37,6 +39,7 @@ enum CompanionSection: String, CaseIterable, Identifiable, Hashable {
 
     var tint: Color {
         switch self {
+        case .shows: return .green
         case .fixtures: return .yellow
         case .gels: return .purple
         case .beam: return .orange
@@ -51,6 +54,7 @@ enum CompanionSection: String, CaseIterable, Identifiable, Hashable {
 
     var subtitle: String {
         switch self {
+        case .shows: return "Patch, cheat sheet and power for each job"
         case .fixtures: return "Specs, DMX modes and photometry"
         case .gels: return "LEE, Rosco and GAM swatch book"
         case .beam: return "Inverse square law and beam coverage"

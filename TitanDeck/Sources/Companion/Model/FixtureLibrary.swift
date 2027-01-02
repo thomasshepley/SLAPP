@@ -24,6 +24,13 @@ struct FixtureLibrary {
         self.pixelLayouts = pixelLayouts
     }
 
+    /// This library with more lights in it. One with the same id as another replaces it.
+    func adding(_ more: [Fixture]) -> FixtureLibrary {
+        guard !more.isEmpty else { return self }
+        let ids = Set(more.map(\.id))
+        return FixtureLibrary(fixtures: fixtures.filter { !ids.contains($0.id) } + more, gels: gels, pixelLayouts: pixelLayouts)
+    }
+
     var manufacturers: [String] {
         Array(Set(fixtures.map(\.manufacturer))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }

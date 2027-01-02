@@ -22,6 +22,8 @@ struct ShowRecipe: Codable, Equatable, Identifiable {
     var sendsDMX = false
     /// Carry on without the types the console hasn't got, rather than stop.
     var leavesOutMissing = false
+    /// Anything worth remembering about the job. Goes on the cheat sheet, never to the console.
+    var notes = ""
 
     init(name: String = "New Show") { self.name = name }
 
@@ -37,6 +39,7 @@ struct ShowRecipe: Codable, Equatable, Identifiable {
         parts = c.usual(.parts, StarterParts())
         sendsDMX = c.usual(.sendsDMX, false)
         leavesOutMissing = c.usual(.leavesOutMissing, false)
+        notes = c.usual(.notes, "")
     }
 
     /// grandMA3 shows have names of up to 31 letters.

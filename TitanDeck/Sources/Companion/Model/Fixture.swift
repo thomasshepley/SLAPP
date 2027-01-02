@@ -15,7 +15,10 @@ struct Fixture: Codable, Hashable, Identifiable {
     var photometry: [String: FixturePhotometry]
     var colour: FixtureColour?
     var beam: FixtureBeam?
+    /// Where one added on this device came from ("gdtf"). Nil for the app's own.
+    var origin: String?
 
+    static let gdtfOrigin = "gdtf"
     static let defaultPhotometryKey = "*"
 
     var name: String { "\(manufacturer) \(model)" }

@@ -5,7 +5,7 @@ struct ShowStarterScreen: View {
     @ObservedObject var store: ConsoleStore
     /// Asks for Avolites Titan's patch, for the Titan sheet's Patch Check.
     var titanPatch: TitanPatchReader?
-    @StateObject private var recipes = ShowRecipeStore()
+    @ObservedObject private var recipes = ShowRecipeStore.shared
 
     var body: some View {
         ShowStarterView(store: recipes, build: { try await store.build($0) }, job: store.job,
